@@ -97,7 +97,7 @@ runs:
       # indexes.txt lines are "<bundle ref> <index ref>", written by the build.
       indexes_file="$(dirname "${images_file}")/indexes.txt"
       if [[ -s "${indexes_file}" ]]; then
-        curl -fsSL -o opm https://github.com/operator-framework/operator-registry/releases/download/v1.59.0/linux-amd64-opm
+        curl --proto '=https' --tlsv1.2 -fsSL -o opm https://github.com/operator-framework/operator-registry/releases/download/v1.59.0/linux-amd64-opm
         chmod +x opm
         sudo cp opm /bin/opm
         while read -r bundle index; do
