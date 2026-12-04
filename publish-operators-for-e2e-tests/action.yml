@@ -28,6 +28,10 @@ inputs:
     description: Build and save images without logging in or pushing
     required: false
     default: "false"
+  cicd-scripts:
+    description: owner/repo/ref for the bundle scripts. Defaults to toolchain-cicd master.
+    required: false
+    default: codeready-toolchain/toolchain-cicd/master
 runs:
   using: "composite"
   steps:
@@ -56,15 +60,24 @@ runs:
       if [[ -n ${PROVIDED_REF} ]]; then
         GH_HEAD_REF_PARAM="GITHUB_HEAD_REF=${PROVIDED_REF}"
       fi
-      # build-only keeps the publish scripts unchanged. They still call
-      # podman push. The sourced script makes those pushes record the image
-      # instead of sending it to Quay, and lets opm reuse a bundle that was
-      # just built locally.
+      # build-only has no Quay token. The publish scripts build the images
+      # and append their tags. opm runs later, in the push job.
       if [[ "${{ inputs.build-only }}" == "true" ]]; then
-        # shellcheck disable=SC1091
-        source "${{ github.action_path }}/../scripts/cd/podman-build-only.sh"
+        export E2E_BUILD_ONLY=true
+        mkdir -p "${GITHUB_WORKSPACE}/e2e-images"
+        export E2E_IMAGE_LIST="${GITHUB_WORKSPACE}/e2e-images/images.txt"
+        export E2E_INDEX_LIST="${GITHUB_WORKSPACE}/e2e-images/indexes.txt"
+        : > "${E2E_IMAGE_LIST}"
+        : > "${E2E_INDEX_LIST}"
       fi
-      make publish-current-bundles-for-e2e QUAY_NAMESPACE=${{ inputs.quay-namespace }} IMAGE_BUILDER=podman PULL_PULL_SHA=${{ inputs.sha }} PULL_NUMBER=${{ inputs.pr-number }} AUTHOR=${{ inputs.author }} ${GH_HEAD_REF_PARAM:-}
+      make publish-current-bundles-for-e2e QUAY_NAMESPACE=${{ inputs.quay-namespace }} IMAGE_BUILDER=podman PULL_PULL_SHA=${{ inputs.sha }} PULL_NUMBER=${{ inputs.pr-number }} AUTHOR=${{ inputs.author }} OWNER_AND_BRANCH_LOCATION="${{ inputs.cicd-scripts }}" ${GH_HEAD_REF_PARAM:-}
       if [[ "${{ inputs.build-only }}" == "true" ]]; then
-        save_e2e_image_archive
+        if [[ ! -s "${E2E_IMAGE_LIST}" ]]; then
+          echo "no images were recorded for the e2e archive" >&2
+          exit 1
+        fi
+        awk 'NF && !seen[$0]++' "${E2E_IMAGE_LIST}" > "${E2E_IMAGE_LIST}.tmp"
+        mv "${E2E_IMAGE_LIST}.tmp" "${E2E_IMAGE_LIST}"
+        mapfile -t images < "${E2E_IMAGE_LIST}"
+        podman save --multi-image-archive -o "${GITHUB_WORKSPACE}/e2e-images/e2e-images.tar" "${images[@]}"
       fi
