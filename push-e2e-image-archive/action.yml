@@ -107,9 +107,13 @@ runs:
             exit 1
           fi
           work="$(mktemp -d)"
-          dockerfile="${work}/index.Dockerfile"
-          opm index add --generate --out-dockerfile "${dockerfile}" --bundles "${bundle}" --build-tool podman --tag "${index}" --pull-tool podman
-          podman build -f "${dockerfile}" --platform linux/amd64 -t "${index}" "${work}"
+          # opm writes database/index.db in the working directory. The image
+          # build has to use that same directory as its context.
+          (
+            cd "${work}"
+            opm index add --generate --out-dockerfile index.Dockerfile --bundles "${bundle}" --build-tool podman --tag "${index}" --pull-tool podman
+            podman build -f index.Dockerfile --platform linux/amd64 -t "${index}" .
+          )
           podman push "${index}"
         done < "${indexes_file}"
       fi
