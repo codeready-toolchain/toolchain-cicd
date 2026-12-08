@@ -79,5 +79,7 @@ runs:
         awk 'NF && !seen[$0]++' "${E2E_IMAGE_LIST}" > "${E2E_IMAGE_LIST}.tmp"
         mv "${E2E_IMAGE_LIST}.tmp" "${E2E_IMAGE_LIST}"
         mapfile -t images < "${E2E_IMAGE_LIST}"
+        # The calling workflow uploads e2e-images/. push-e2e-images downloads
+        # that artifact, pushes these images, and then builds the indexes.
         podman save --multi-image-archive -o "${GITHUB_WORKSPACE}/e2e-images/e2e-images.tar" "${images[@]}"
       fi

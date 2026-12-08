@@ -73,7 +73,7 @@ runs:
         fi
       done < "${images_file}"
 
-      # Every name was accepted. Log in and push only those tags.
+      # Each tag matched the check above. Log in and push those images.
       export XDG_RUNTIME_DIR=/run/user/${UID}
       mkdir -p ${XDG_RUNTIME_DIR}/containers || true
       echo "{
