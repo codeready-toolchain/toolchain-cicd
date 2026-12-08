@@ -47,9 +47,26 @@ fi
 
 cd ${PRJ_ROOT_DIR}
 
-echo "building & pushing operator bundle image ${BUNDLE_IMAGE}..."
+if [[ "${E2E_BUILD_ONLY:-}" == "true" ]]; then
+    echo "building operator bundle image ${BUNDLE_IMAGE}..."
+else
+    echo "building & pushing operator bundle image ${BUNDLE_IMAGE}..."
+fi
 
 ${IMAGE_BUILDER} build --platform ${IMAGE_PLATFORM} -f bundle.Dockerfile -t ${BUNDLE_IMAGE} .
+
+# The e2e build job has no Quay token. Record the bundle and the index tag.
+# The push job pushes the bundle, then runs opm and pushes the index.
+if [[ "${E2E_BUILD_ONLY:-}" == "true" ]]; then
+    if [[ -z "${E2E_IMAGE_LIST:-}" || -z "${E2E_INDEX_LIST:-}" ]]; then
+        echo "e2e build did not receive the image list paths" >&2
+        exit 1
+    fi
+    printf '%s\n' "${BUNDLE_IMAGE}" >> "${E2E_IMAGE_LIST}"
+    printf '%s %s\n' "${BUNDLE_IMAGE}" "${INDEX_IMAGE}" >> "${E2E_INDEX_LIST}"
+    exit 0
+fi
+
 ${IMAGE_BUILDER} push ${BUNDLE_IMAGE}
 
 if [[ ${IMAGE_BUILDER} == "podman" ]]; then
