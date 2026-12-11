@@ -7,36 +7,38 @@ A GitHub Action (Docker container, Go-based) that checks for new Go versions and
 - Detects both **patch** (1.26.1 → 1.26.2) and **minor** (1.26 → 1.27) Go updates
 - Fetches latest stable versions from the official [Go downloads API](https://go.dev/dl/?mode=json)
 - Updates:
-  - `toolchain` directive (or `go` directive, if there is no `toolchain` directive) in all `go.mod` files (see [go.mod update strategy](#gomod-update-strategy))
-  - `FROM golang:X.Y.Z` lines in Dockerfiles/Containerfiles (preserving suffixes like `-alpine` and multi-stage `AS` clauses)
+  - the `go` directive in all `go.mod` and `go.work` files, pinning the exact new Go release and removing `toolchain` directives (see [update strategy](#update-strategy))
+  - `FROM golang:…` lines in Dockerfiles/Containerfiles, including registry-qualified references such as `mirror.gcr.io/library/golang:` (preserving the registry, tag suffixes like `-alpine`, and multi-stage `AS` clauses)
   - `ARG`/`ENV` variables (`GO_VERSION`, `GOLANG_VERSION`, `GO_VER`)
   - Hardcoded `go-version:` in `actions/setup-go` workflow steps
+- Never touches references already at or above the target version (never-downgrade guard)
 - Runs `go mod tidy` with the target Go version via `GOTOOLCHAIN`
 - Creates commits via the GitHub Git Data API (no local git needed)
-- Skips the update (no PR) if no `go.mod` file needs updating, even if other files do
+- Opens a PR whenever any file needs updating, and skips only when nothing does
 - Handles duplicate PRs: skips if one already exists, closes-and-replaces if a newer version is available
 - Automatically opens a separate suggestion PR to replace hardcoded `go-version:` with `go-version-file: 'go.mod'`
 - PR bodies include links to Go release notes and a list of changed files
 
-## go.mod update strategy
+## Update strategy
 
-The current version is read from the `toolchain` directive if present, from the `go` directive otherwise (a language version such as `go 1.26` is read as `1.26.0`).
-The table below shows how `go.mod` is updated from `1.26.8` to `1.26.9` (patch) or `1.27.3` (minor):
+Every Go version reference in the repository is pinned to the exact new Go release, so that the `go` directive alone describes which Go version builds the project (see [ADR-0001](../docs/adr/0001-exact-go-release-pinning.md) for the rationale):
 
-| `toolchain` | Before | After patch update (→ 1.26.9) | After minor update (→ 1.27.3) |
-|---|---|---|---|
-| present | `go 1.26.8`<br>`toolchain go1.26.8` | `go 1.26.9`<br>`toolchain go1.26.9` | `go 1.26.8` (unchanged)<br>`toolchain go1.27.3` |
-| present | `go 1.26.4`<br>`toolchain go1.26.8` | `go 1.26.4` (unchanged)<br>`toolchain go1.26.9` | `go 1.26.4` (unchanged)<br>`toolchain go1.27.3` |
-| present | `go 1.26`<br>`toolchain go1.26.8` | `go 1.26` (unchanged)<br>`toolchain go1.26.9` | `go 1.26` (unchanged)<br>`toolchain go1.27.3` |
-| missing | `go 1.26.8` | `go 1.26.9` | `go 1.26.8` (unchanged)<br>`toolchain go1.27.3` (added) |
-| missing | `go 1.26` | `go 1.26` (unchanged)<br>`toolchain go1.26.9` (added) | `go 1.26` (unchanged)<br>`toolchain go1.27.3` (added) |
-| `default` | `go 1.26.8`<br>`toolchain default` | `go 1.26.9`<br>`toolchain default` (unchanged) | no change |
-| `default` | `go 1.26`<br>`toolchain default` | no change | no change |
+| Reference | Example (from → to 1.27.6) |
+|---|---|
+| `go` directive | `go 1.26.8` → `go 1.27.6` |
+| `toolchain` directive | `toolchain go1.26.8` → *removed* |
+| `FROM golang:…` | `FROM mirror.gcr.io/library/golang:1.26.8-alpine AS builder` → `FROM mirror.gcr.io/library/golang:1.27.6-alpine AS builder` |
+| `ARG`/`ENV` version variable | `ARG GO_VERSION=1.26.8` → `ARG GO_VERSION=1.27.6` |
+| Workflow `go-version:` | `go-version: '1.26.8'` → `go-version: '1.27.6'` |
 
 In other words:
-- the `go` directive (i.e., the minimum version required by the module and its consumers) is never updated on minor updates, and on patch updates it is only updated if it is a full version and has the same value as the `toolchain` directive, or if there is no `toolchain` directive
-- the `toolchain` directive is always set to the target version, and it is added after the `go` directive if it was missing and the `go` directive is not updated
-- a `toolchain default` directive (i.e., the module explicitly opts out of toolchain switching) is never changed, and no other `toolchain` directive is added
+- the current version is read from the `toolchain` directive of the `go-version-file` if present, from the `go` directive otherwise (a language version such as `go 1.26` is read as `1.26.0`)
+- the `go` directive of every `go.mod` and `go.work` file is set to the new release, unless the file already requires a newer version
+- every `toolchain` directive (including `toolchain default`) is removed on sight: the `go` directive is the single source of truth for the Go version
+- image references and hardcoded `go-version` values follow the same rule, preserving registries and tag suffixes
+- nothing is ever downgraded: references already at or above the target version are left untouched
+
+CI resolves the exact toolchain through `go-version-file: 'go.mod'` (the action suggests this migration in a dedicated PR, since `actions/setup-go` sets `GOTOOLCHAIN=local`), and development machines resolve it through Go's default `GOTOOLCHAIN=auto`.
 
 ## Inputs
 
@@ -191,18 +193,18 @@ go-update-action/
 ├── internal/
 │   ├── goversion/
 │   │   ├── version.go            # Version parsing and comparison
-│   │   └── detect.go             # Fetch latest releases from Go API
+│   │   └── detect_release.go     # Fetch latest releases from Go API
 │   ├── updater/
 │   │   ├── updater.go            # File scanning orchestration
-│   │   ├── gomod.go              # go.mod updates
-│   │   ├── dockerfile.go         # Dockerfile/Containerfile updates
-│   │   └── workflow.go           # GitHub Actions workflow updates
+│   │   ├── gomod_updater.go      # go.mod / go.work updates
+│   │   ├── dockerfile_updater.go # Dockerfile/Containerfile updates
+│   │   └── workflow_updater.go   # GitHub Actions workflow updates
 │   └── github/
 │       └── client.go             # GitHub API client (Git Data API, PRs, labels)
 └── Makefile
 ```
 
-**Flow:** CLI parses flags → reads current version from `go.mod` → fetches latest releases → determines target version → checks for existing PRs → scans and edits files → runs `go mod tidy` → creates commit via Git Data API → opens PR.
+**Flow:** CLI parses flags → reads current version from `go.mod` → fetches latest releases → determines target version → checks for existing PRs → scans and edits files (`go.mod`, `go.work`, Dockerfiles/Containerfiles, workflows) → runs `go mod tidy` → creates commit via Git Data API → opens PR.
 
 ## PR conventions
 

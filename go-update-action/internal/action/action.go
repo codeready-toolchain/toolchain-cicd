@@ -98,15 +98,15 @@ func Run(ctx context.Context, logger *slog.Logger, cfg Config, ghClient GitHubCl
 		return &Result{ActionTaken: "skipped"}, nil
 	}
 
-	scanResult, err := updater.ScanAndUpdate(cfg.Root, current.String(), target.String(), cfg.Paths, cfg.Excludes)
+	scanResult, err := updater.ScanAndUpdate(cfg.Root, target.String(), cfg.Paths, cfg.Excludes)
 	if err != nil {
 		return nil, fmt.Errorf("scanning files: %w", err)
 	}
 
-	// no PR is opened if no go.mod file needs updating (eg: `toolchain default` on a minor update),
-	// even if other files (Dockerfiles, workflows) do
-	if !HasGoModChange(scanResult.Changes) {
-		logger.Info("no go.mod file needs updating", "files", len(scanResult.Changes))
+	// a PR is opened whenever any file needs updating, even if no `go.mod` does
+	// (eg: a `toolchain` directive to remove, or a Dockerfile to update)
+	if len(scanResult.Changes) == 0 {
+		logger.Info("no files need updating")
 		return &Result{ActionTaken: "skipped"}, nil
 	}
 
@@ -160,16 +160,9 @@ func BranchName(prefix, name string) string {
 	return prefix + "/" + name
 }
 
-// HasGoModChange returns true if at least one of the given changes is on a `go.mod` file
-func HasGoModChange(changes []updater.FileChange) bool {
-	for _, c := range changes {
-		if filepath.Base(c.Path) == "go.mod" {
-			return true
-		}
-	}
-	return false
-}
-
+// ReadCurrentVersion reads the Go version actually used to build the module from the
+// given `go.mod` (or `go.work`) file: the version from the `toolchain` directive if
+// present, from the `go` directive otherwise.
 func ReadCurrentVersion(goModPath string) (goversion.Version, error) {
 	content, err := os.ReadFile(goModPath)
 	if err != nil {

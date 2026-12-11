@@ -3,13 +3,20 @@ package updater
 import (
 	"os"
 	"regexp"
+
+	"github.com/codeready-toolchain/toolchain-cicd/go-update-action/internal/goversion"
 )
 
 var goVersionKeyRe = regexp.MustCompile(
 	`(?m)^(\s*)(go-version:\s*)(['"]?)(\d+\.\d+\.\d+)(['"]?)(\s*)$`)
 
-func updateWorkflow(path, rel, from, to string) (*FileChange, *SuggestionChange, error) {
+func updateWorkflow(path, rel, to string) (*FileChange, *SuggestionChange, error) {
 	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	target, err := goversion.Parse(to)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -19,13 +26,13 @@ func updateWorkflow(path, rel, from, to string) (*FileChange, *SuggestionChange,
 
 	updated := goVersionKeyRe.ReplaceAllStringFunc(old, func(match string) string {
 		sub := goVersionKeyRe.FindStringSubmatch(match)
-		if len(sub) < 7 || sub[4] != from {
-			if len(sub) >= 7 && isVersionString(sub[4]) {
-				hasHardcodedVersion = true
-			}
+		if len(sub) < 7 {
 			return match
 		}
 		hasHardcodedVersion = true
+		if !needsUpdate(sub[4], target) {
+			return match // never rewrite to an older version
+		}
 		return sub[1] + sub[2] + sub[3] + to + sub[5] + sub[6]
 	})
 
