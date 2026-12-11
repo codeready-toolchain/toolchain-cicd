@@ -6,7 +6,7 @@ It also contains scripts used in the CI setup as well as in the CD processes.
 
 ## go-update-action
 
-A container-based (Go) GitHub Action that checks for new Go versions (patch and minor) and opens PRs to update the `toolchain`/`go` directives in `go.mod` files, the `FROM golang:...` lines and Go version `ARG`/`ENV` variables in Dockerfiles/Containerfiles, and hardcoded `go-version:` values in `actions/setup-go` workflow steps. It runs `go mod tidy` with the target Go version and creates commits through the GitHub API, handling existing PRs by skipping or replacing them.
+A container-based (Go) GitHub Action that checks for new Go versions (patch and minor) and opens PRs that pin the exact new Go release everywhere it is referenced: the `go` directive in `go.mod`/`go.work` files (`toolchain` directives are removed, so the `go` directive is the single source of truth), the `FROM golang:...` lines (including registry-qualified images) and Go version `ARG`/`ENV` variables in Dockerfiles/Containerfiles, and hardcoded `go-version:` values in `actions/setup-go` workflow steps. It runs `go mod tidy` with the target Go version and creates commits through the GitHub API, handling existing PRs by skipping or replacing them.
 
 See [go-update-action/README.md](go-update-action/README.md) for inputs, outputs and usage.
 

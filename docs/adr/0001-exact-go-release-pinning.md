@@ -1,0 +1,19 @@
+---
+status: accepted
+date: 2026-12-11
+---
+
+# Pin every Go reference to the exact Go release
+
+When the go-update-action adopts a new stable Go release (a patch or minor release within the current major), it writes that exact release into every Go version reference in the caller repository: the `go` directive of every `go.mod` and `go.work`, the builder image tags in `Dockerfile*`/`Containerfile*` (preserving registry and tag suffixes, e.g. `mirror.gcr.io/library/golang:1.27.6-alpine`), the `ARG`/`ENV` variables that carry the builder image version (`GO_VERSION`, `GOLANG_VERSION`, `GO_VER`), and hardcoded `go-version` values in workflows. `toolchain` directives are deleted wherever they appear: the `go` directive alone is the single source of truth for the required toolchain, resolved by `GOTOOLCHAIN=auto` on development machines. New major Go releases are ignored, and the action never rewrites a reference to an older release than it already carries (never-downgrade guard).
+
+## Considered Options
+
+- **Capability floor + `toolchain` pinning** (previous behavior): keep `go` at the old minimum and carry the new release in a `toolchain` directive. Rejected: the two directives drift apart across modules, and the update rules degenerate into a case-by-case truth table.
+- **Floating minor image tags** (e.g. `golang:1.27`): rejected: builder images would change silently on every patch release, out of step with the exact-pinned `go` directives, and builds would stop being reproducible.
+
+## Consequences
+
+- `actions/setup-go` sets `GOTOOLCHAIN=local`, so CI never auto-switches toolchains: hardcoded `go-version` values must be rewritten to the exact release, and repos are continuously nudged (via the suggestion PR) to switch to `go-version-file: 'go.mod'`, which installs exactly the declared release.
+- Builder images move on every patch release, not only minor ones; in exchange, exact tags are immutable and builds are reproducible.
+- Rollout is self-healing: existing `toolchain` directives, stale or differently-shaped version references are normalized to this policy on the action's next run.

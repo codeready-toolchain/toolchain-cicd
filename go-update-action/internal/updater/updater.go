@@ -24,7 +24,7 @@ type Result struct {
 	Suggestions []SuggestionChange
 }
 
-func ScanAndUpdate(root string, from, to string, paths []string, excludes []string) (*Result, error) {
+func ScanAndUpdate(root string, to string, paths []string, excludes []string) (*Result, error) {
 	result := &Result{}
 	seen := make(map[string]bool)
 
@@ -65,8 +65,8 @@ func ScanAndUpdate(root string, from, to string, paths []string, excludes []stri
 			name := d.Name()
 
 			switch {
-			case name == "go.mod":
-				change, err := updateGoMod(path, rel, from, to)
+			case name == "go.mod" || name == "go.work":
+				change, err := updateGoMod(path, rel, to)
 				if err != nil {
 					return err
 				}
@@ -76,7 +76,7 @@ func ScanAndUpdate(root string, from, to string, paths []string, excludes []stri
 				}
 
 			case isDockerfile(name):
-				change, err := updateDockerfile(path, rel, from, to)
+				change, err := updateDockerfile(path, rel, to)
 				if err != nil {
 					return err
 				}
@@ -86,7 +86,7 @@ func ScanAndUpdate(root string, from, to string, paths []string, excludes []stri
 				}
 
 			case isWorkflowFile(rel):
-				change, suggestion, err := updateWorkflow(path, rel, from, to)
+				change, suggestion, err := updateWorkflow(path, rel, to)
 				if err != nil {
 					return err
 				}

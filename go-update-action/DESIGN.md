@@ -66,6 +66,8 @@ The action edits the `go` directive in `go.mod`, then runs `go mod tidy` with th
 
 **Decision:** Cover all common patterns.
 
+> **Updated:** superseded in part by [ADR-0001](../docs/adr/0001-exact-go-release-pinning.md) (see Round 9 below) — `FROM` references now also match registry-qualified images (eg: `mirror.gcr.io/library/golang:`) and are pinned to the exact Go release.
+
 The action matches:
 - `FROM golang:X.Y.Z` lines (preserving suffixes like `-alpine`, `-bookworm` and multi-stage `AS builder` clauses)
 - `ARG GO_VERSION=X.Y.Z` and `ENV GO_VERSION=X.Y.Z` (also `GOLANG_VERSION`, `GO_VER`)
@@ -131,6 +133,8 @@ No third-party actions (like `peter-evans/create-pull-request`) are used, for se
 ### Q18: go.mod directives
 
 **Decision:** Bump the `toolchain` directive when present, the `go` directive otherwise.
+
+> **Updated:** superseded by [ADR-0001](../docs/adr/0001-exact-go-release-pinning.md) (see Round 9 below) — the `go` directive is now set to the exact target release on every update (patch and minor alike), and `toolchain` directives are removed on sight.
 
 Since Go 1.21, `go.mod` has both a `go` directive (minimum version required by the module and its consumers) and an optional `toolchain` directive (version used to build the module). `go mod tidy` does not bump the `toolchain` directive on its own, so the action handles it explicitly:
 
@@ -235,11 +239,15 @@ Follows conventional commits. Including the "from" version makes the PR list sca
 
 **Decision:** Update all `go.mod` files found under configured paths.
 
+> **Updated:** qualified by the never-downgrade guard of [ADR-0001](../docs/adr/0001-exact-go-release-pinning.md) — `go.mod`/`go.work` files already at or above the target version are left untouched.
+
 If a repo has multiple Go modules (e.g., `./go.mod` and `tools/go.mod`), the action updates all of them for consistency. The `exclude` input handles exceptions.
 
 ### Q33: Docker image scope
 
 **Decision:** Only `golang:` official images.
+
+> **Updated:** superseded in part by [ADR-0001](../docs/adr/0001-exact-go-release-pinning.md) — references to the `golang` image are now matched and updated wherever it is hosted (eg: `mirror.gcr.io/library/golang:`), preserving the registry and tag suffixes.
 
 The action only matches `golang:` images (the official Docker Hub image). Custom registry images (e.g., `custom-registry.io/myteam/go-builder:1.26.1`) are not updated. An `additional-images` input can be added later if needed.
 
@@ -268,3 +276,15 @@ If a repo is constrained to a specific Go version due to a dependency, it should
 **Decision:** Add a `branch-prefix` input, defaulting to the repository name, separated from the rest of the branch name by `/`.
 
 Some automation (e.g. a shared GitHub App installation, or tooling that mirrors branches across repos) can end up operating on multiple repositories of the same org concurrently. Since branch names were only `go-update-X.Y.Z` (see Q12), two repos updating to the same target version at the same time could clash if branches are ever created or referenced outside their own repo context. Prefixing with the repository name by default (e.g. `my-repo/go-update-1.26.2`) resolves this without requiring any configuration, while still allowing an explicit override via the `branch-prefix` input for cases where the repository name itself is not a suitable or unique prefix.
+
+## Round 9 — Exact release pinning
+
+> Recorded in [ADR-0001](../docs/adr/0001-exact-go-release-pinning.md). Supersedes the go.mod strategy of Q18, extends Q10 and Q33, and qualifies Q32 with a never-downgrade guard.
+
+### Q38: Version references and never-downgrade guard
+
+**Decision:** Pin every Go version reference to the exact Go release.
+
+On each update (patch or minor), the `go` directive of every `go.mod`/`go.work` file is set to the target release X.Y.Z, and `toolchain` directives (including `toolchain default`) are removed wherever they appear: the `go` directive is the single source of truth for the required toolchain, resolved by `GOTOOLCHAIN=auto` on development machines and by `go-version-file: 'go.mod'` in CI (where `actions/setup-go` sets `GOTOOLCHAIN=local`). Builder image references (`FROM golang:…`, including registry-qualified images such as `mirror.gcr.io/library/golang:`), the `ARG`/`ENV` variables carrying the Go version, and hardcoded workflow `go-version:` values are all written as the exact X.Y.Z release, preserving registries and tag suffixes.
+
+No reference is ever rewritten to an older release than it already carries: references already at or above the target version are left untouched. A PR is opened whenever any file needs updating (`action-taken` is `skipped` only when no file changes), which also makes `toolchain`-directive removals and image normalizations reachable on their own.
