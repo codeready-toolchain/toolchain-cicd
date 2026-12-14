@@ -14,7 +14,7 @@ A GitHub Action (Docker container, Go-based) that checks for new Go versions and
 - Never touches references already at or above the target version (never-downgrade guard)
 - Runs `go mod tidy` with the target Go version via `GOTOOLCHAIN`
 - Creates commits via the GitHub Git Data API (no local git needed)
-- Opens a PR whenever any file needs updating, and skips only when nothing does
+- Opens a PR whenever any file needs updating; `action-taken` is `skipped` when no file needs updating (and also when no newer release exists or a PR is already open)
 - Handles duplicate PRs: skips if one already exists, closes-and-replaces if a newer version is available
 - Automatically opens a separate suggestion PR to replace hardcoded `go-version:` with `go-version-file: 'go.mod'`
 - PR bodies include links to Go release notes and a list of changed files

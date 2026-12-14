@@ -288,7 +288,7 @@ Some automation (e.g. a shared GitHub App installation, or tooling that mirrors 
 
 On each update (patch or minor), the `go` directive of every `go.mod`/`go.work` file is set to the target release X.Y.Z, and `toolchain` directives (including `toolchain default`) are removed wherever they appear: the `go` directive is the single source of truth for the required toolchain, resolved by `GOTOOLCHAIN=auto` on development machines and by `go-version-file: 'go.mod'` in CI (where `actions/setup-go` sets `GOTOOLCHAIN=local`). Builder image references (`FROM golang:…`, including registry-qualified images such as `mirror.gcr.io/library/golang:`), the `ARG`/`ENV` variables carrying the Go version, and hardcoded workflow `go-version:` values are all written as the exact X.Y.Z release, preserving registries and tag suffixes.
 
-No reference is ever rewritten to an older release than it already carries: references already at or above the target version are left untouched. A PR is opened whenever any file needs updating (`action-taken` is `skipped` only when no file changes), which also makes `toolchain`-directive removals and image normalizations reachable on their own.
+No reference is ever rewritten to an older release than it already carries: references already at or above the target version are left untouched. A PR is opened whenever any file needs updating (`action-taken` is `skipped` when no file needs updating — and also when no newer release exists or a PR is already open), which also makes `toolchain`-directive removals and image normalizations reachable on their own.
 
 ### Q39: Reading Go versions from go.mod/go.work directives
 
