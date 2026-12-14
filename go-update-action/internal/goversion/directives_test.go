@@ -34,6 +34,16 @@ func TestGoDirectiveVersion(t *testing.T) {
 			want:    &goversion.Version{Major: 1, Minor: 26, Patch: 8},
 		},
 		{
+			name:    "trailing comment",
+			content: "module example.com/foo\n\ngo 1.26.4 // comment\n",
+			want:    &goversion.Version{Major: 1, Minor: 26, Patch: 4},
+		},
+		{
+			name:    "trailing comment with CRLF line endings",
+			content: "module example.com/foo\r\n\r\ngo 1.26.4 // comment\r\n",
+			want:    &goversion.Version{Major: 1, Minor: 26, Patch: 4},
+		},
+		{
 			name:    "go directive inside a comment is not read",
 			content: "// go 1.25.0\ngo 1.26.8\n",
 			want:    &goversion.Version{Major: 1, Minor: 26, Patch: 8},
@@ -93,6 +103,11 @@ func TestCurrentVersion(t *testing.T) {
 			want:    &goversion.Version{Major: 1, Minor: 27, Patch: 3},
 		},
 		{
+			name:    "go directive trailing comment",
+			content: "module example.com/foo\n\ngo 1.26.4 // comment\n",
+			want:    &goversion.Version{Major: 1, Minor: 26, Patch: 4},
+		},
+		{
 			name:    "no directive",
 			content: "module example.com/foo\n",
 			want:    nil,
@@ -129,6 +144,18 @@ func TestSetGoDirective(t *testing.T) {
 			content: "module example.com/foo\r\n\r\ngo 1.26.5\r\n",
 			version: "1.26.9",
 			want:    "module example.com/foo\r\n\r\ngo 1.26.9\r\n",
+		},
+		{
+			name:    "preserves a trailing comment",
+			content: "module example.com/foo\n\ngo 1.26.4 // comment\n",
+			version: "1.26.9",
+			want:    "module example.com/foo\n\ngo 1.26.9 // comment\n",
+		},
+		{
+			name:    "preserves a trailing comment with CRLF line endings",
+			content: "module example.com/foo\r\n\r\ngo 1.26.4 // comment\r\n",
+			version: "1.26.9",
+			want:    "module example.com/foo\r\n\r\ngo 1.26.9 // comment\r\n",
 		},
 		{
 			name:    "leaves the other directives untouched",

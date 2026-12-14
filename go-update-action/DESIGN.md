@@ -292,9 +292,11 @@ No reference is ever rewritten to an older release than it already carries: refe
 
 ### Q39: Reading Go versions from go.mod/go.work directives
 
-**Decision:** One shared implementation, tolerant of toolchain name suffixes.
+**Decision:** One shared implementation, tolerant of toolchain name suffixes and trailing comments.
 
 Both the action (to detect whether an update is available) and the updater (for its never-downgrade guard) read Go versions from `go.mod`/`go.work` directives, and their regexes had drifted: the updater stripped `toolchain` directives carrying name suffixes (eg: `go1.26.8.linux-amd64`) while the action's reading required an exact `goX.Y.Z` and silently fell back to the `go` directive. The reading and rewriting of the directives now live in `internal/goversion` (`CurrentVersion` — toolchain-first, `GoDirectiveVersion` — `go` directive only, `SetGoDirective`) and are shared by both packages, so they cannot drift again; toolchain name suffixes and trailing comments are tolerated everywhere.
+
+Trailing comments are tolerated on the `go` directive as well: `goDirectiveRe` initially required an exact `go X.Y[.Z]` line, so a commented directive (eg: `go 1.26.4 // pinned`) was invisible to the reader — blinding the never-downgrade guard while the `toolchain` directive was still stripped unconditionally, silently downgrading the module. `SetGoDirective` preserves the comment when it rewrites the directive.
 
 ### Q40: Which `golang` image references are rewritten?
 

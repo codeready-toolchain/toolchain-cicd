@@ -5,9 +5,9 @@ import "regexp"
 var (
 	// goDirectiveRe matches a `go` directive line of a `go.mod` or `go.work` file.
 	// The first capture group is the version it requires (a language version such
-	// as `go 1.26` matches as `1.26`), the second one the carriage return of a CRLF
-	// line ending, if any.
-	goDirectiveRe = regexp.MustCompile(`(?m)^go[ \t]+(\d+\.\d+(?:\.\d+)?)[ \t]*(\r?)$`)
+	// as `go 1.26` matches as `1.26`), the second one the trailing comment, if any,
+	// and the last one the carriage return of a CRLF line ending, if any.
+	goDirectiveRe = regexp.MustCompile(`(?m)^go[ \t]+(\d+\.\d+(?:\.\d+)?)([ \t]*//.*)?[ \t]*(\r?)$`)
 
 	// toolchainVersionRe matches the version of a `toolchain` directive of a `go.mod`
 	// or `go.work` file, excluding the `go` prefix. Toolchain name suffixes (eg:
@@ -17,7 +17,7 @@ var (
 
 // GoDirectiveVersion returns the version required by the `go` directive of the given
 // `go.mod` or `go.work` content, or nil if it carries none. A language version such
-// as `go 1.26` is read as `1.26.0`.
+// as `go 1.26` is read as `1.26.0`, and trailing comments are tolerated.
 func GoDirectiveVersion(content string) *Version {
 	return findVersion(goDirectiveRe, content)
 }
@@ -35,12 +35,13 @@ func CurrentVersion(content string) *Version {
 }
 
 // SetGoDirective returns the given `go.mod` or `go.work` content with the version of
-// its `go` directive lines set to the given version, preserving CRLF line endings.
+// its `go` directive lines set to the given version, preserving trailing comments
+// and CRLF line endings.
 func SetGoDirective(content, version string) string {
 	return goDirectiveRe.ReplaceAllStringFunc(content, func(match string) string {
 		sub := goDirectiveRe.FindStringSubmatch(match)
-		cr := sub[2] // preserve CRLF line endings
-		return "go " + version + cr
+		cr := sub[3] // preserve CRLF line endings
+		return "go " + version + sub[2] + cr
 	})
 }
 

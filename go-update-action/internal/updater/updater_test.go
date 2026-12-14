@@ -102,6 +102,11 @@ func TestGoModRemovesToolchainDirectives(t *testing.T) {
 			content:  "module example.com/foo\n\ngo 1.26\n\ntoolchain go1.26.8 // pinned\n",
 			expected: "module example.com/foo\n\ngo 1.26.9\n",
 		},
+		"go directive with a trailing comment": {
+			to:       "1.26.9",
+			content:  "module example.com/foo\n\ngo 1.26.4 // comment\n\ntoolchain go1.26.8\n",
+			expected: "module example.com/foo\n\ngo 1.26.9 // comment\n",
+		},
 		"OS/arch suffix": {
 			to:       "1.26.9",
 			content:  "module example.com/foo\n\ngo 1.26.4\n\ntoolchain go1.26.8.linux-amd64\n",
