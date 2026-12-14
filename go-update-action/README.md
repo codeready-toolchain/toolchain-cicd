@@ -33,7 +33,7 @@ Every Go version reference in the repository is pinned to the exact new Go relea
 
 In other words:
 - the current version is read from the `toolchain` directive of the `go-version-file` if present, from the `go` directive otherwise (a language version such as `go 1.26` is read as `1.26.0`)
-- the `go` directive of every `go.mod` and `go.work` file is set to the new release, unless the file already requires a newer version
+- the `go` directive of every `go.mod` and `go.work` file is set to the new release, unless it already requires a newer version; the guard reads the `go` directive itself, so a `toolchain` directive never masks an outdated `go` directive
 - every `toolchain` directive (including `toolchain default`) is removed on sight: the `go` directive is the single source of truth for the Go version
 - image references and hardcoded `go-version` values follow the same rule, preserving registries and tag suffixes
 - nothing is ever downgraded: references already at or above the target version are left untouched

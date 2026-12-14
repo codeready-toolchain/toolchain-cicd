@@ -122,10 +122,20 @@ func TestGoModRemovesToolchainDirectives(t *testing.T) {
 			content:  "module example.com/foo\n\ngo 1.26\n\ntoolchain go1.26.8\n\nrequire github.com/some/pkg v1.0.0\n",
 			expected: "module example.com/foo\n\ngo 1.26.9\n\nrequire github.com/some/pkg v1.0.0\n",
 		},
-		"toolchain newer than the target is removed without changing the go directive": {
+		"toolchain newer than the target does not mask an outdated go directive": {
 			to:       "1.26.9",
 			content:  "module example.com/foo\n\ngo 1.26.5\n\ntoolchain go1.26.10\n",
-			expected: "module example.com/foo\n\ngo 1.26.5\n",
+			expected: "module example.com/foo\n\ngo 1.26.9\n",
+		},
+		"language version masked by a newer toolchain": {
+			to:       "1.26.9",
+			content:  "module example.com/foo\n\ngo 1.26\n\ntoolchain go1.26.10\n",
+			expected: "module example.com/foo\n\ngo 1.26.9\n",
+		},
+		"go directive newer than the target is left unchanged": {
+			to:       "1.26.9",
+			content:  "module example.com/foo\n\ngo 1.26.10\n\ntoolchain go1.26.10\n",
+			expected: "module example.com/foo\n\ngo 1.26.10\n",
 		},
 		"CRLF line endings": {
 			to:       "1.26.9",

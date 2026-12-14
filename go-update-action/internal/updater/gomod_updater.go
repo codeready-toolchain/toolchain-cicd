@@ -13,18 +13,17 @@ var (
 	// matches any `toolchain` directive line, including `toolchain default`, along
 	// with the blank line separating it from the previous line, if any
 	toolchainDirectiveRe = regexp.MustCompile(`(?m)^(\r?\n)?toolchain[ \t]+[^\r\n]*\r?\n?`)
-
-	// matches the version of a `toolchain goX.Y.Z` directive, excluding the `go` prefix
-	toolchainVersionRe = regexp.MustCompile(`(?m)^toolchain[ \t]+go(\d+\.\d+(?:\.\d+)?)`)
 )
 
 // updateGoMod pins the version of a `go.mod` or `go.work` file to the target Go release:
-//   - the `go` directive is set to the target version, unless the file already requires
-//     a newer version (never-downgrade guard: the current version is read from the
-//     `toolchain` directive if present, from the `go` directive otherwise — in which
-//     case a language version such as `go 1.26` is read as `1.26.0`)
+//   - the `go` directive is set to the target version, unless it already requires
+//     a newer version (never-downgrade guard; a language version such as `go 1.26`
+//     is read as `1.26.0`)
 //   - `toolchain` directives are removed entirely (including `toolchain default`),
 //     so that the `go` directive is the single source of truth for the Go version
+//
+// Since the `toolchain` directive is removed, it cannot mask an outdated `go`
+// directive: the guard evaluates the `go` directive alone.
 func updateGoMod(path, rel, to string) (*FileChange, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
@@ -39,7 +38,7 @@ func updateGoMod(path, rel, to string) (*FileChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	if current := currentVersion(old); current != nil && current.Compare(target) < 0 {
+	if current := goDirectiveVersion(old); current != nil && current.Compare(target) < 0 {
 		updated = goDirectiveRe.ReplaceAllStringFunc(updated, func(match string) string {
 			sub := goDirectiveRe.FindStringSubmatch(match)
 			cr := sub[2] // preserve CRLF line endings
@@ -58,15 +57,13 @@ func updateGoMod(path, rel, to string) (*FileChange, error) {
 	}, nil
 }
 
-// currentVersion returns the version effectively used to build the module or workspace:
-// the one from the `toolchain` directive if present, from the `go` directive otherwise,
-// or nil if neither contains a version
-func currentVersion(content string) *goversion.Version {
-	for _, re := range []*regexp.Regexp{toolchainVersionRe, goDirectiveRe} {
-		if match := re.FindStringSubmatch(content); match != nil {
-			if v, err := goversion.Parse(match[1]); err == nil {
-				return &v
-			}
+// goDirectiveVersion returns the version required by the `go` directive of the file,
+// or nil if it does not contain one. A language version such as `go 1.26` is read
+// as `1.26.0`.
+func goDirectiveVersion(content string) *goversion.Version {
+	if match := goDirectiveRe.FindStringSubmatch(content); match != nil {
+		if v, err := goversion.Parse(match[1]); err == nil {
+			return &v
 		}
 	}
 	return nil
