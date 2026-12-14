@@ -13,7 +13,7 @@ The set of Go releases sharing the same major and minor numbers (e.g. all 1.27.x
 _Avoid_: minor version, Go series
 
 **Builder image**:
-The official `golang` container base image referenced by Containerfiles and Dockerfiles to compile artifacts — by its Docker Hub short name (`golang`) or under the `library/golang` path of a registry mirroring it (e.g. `mirror.gcr.io/library/golang`).
+The official `golang` container base image referenced by Containerfiles and Dockerfiles to compile artifacts — by its Docker Hub short name (`golang`, `docker.io/golang`) or under the `library/golang` path of a registry mirroring it (e.g. `mirror.gcr.io/library/golang`).
 _Avoid_: golang image, Go image
 
 **go-update-action**:

@@ -9,11 +9,13 @@ import (
 )
 
 var (
-	// matches `FROM` lines referencing the official `golang` builder image, either by
-	// its Docker Hub short name or under the `library` namespace of any registry
-	// hosting it (eg: `mirror.gcr.io/library/golang:`), with a `X.Y` or `X.Y.Z`
-	// version and an optional tag suffix (eg: `-alpine`)
-	fromGolangRe = fromImageRe(`golang|(?:[A-Za-z0-9.-]+(?::\d+)?/)?(?:[A-Za-z0-9.-]+/)*library/golang`)
+	// matches `FROM` lines referencing the official `golang` builder image, either
+	// by its Docker Hub short name (`golang`, `docker.io/golang` — an explicit
+	// alternative, since making `library/` optional in the general pattern would
+	// also match third-party `myteam/golang` references) or under the `library`
+	// namespace of any registry hosting it (eg: `mirror.gcr.io/library/golang:`),
+	// with a `X.Y` or `X.Y.Z` version and an optional tag suffix (eg: `-alpine`)
+	fromGolangRe = fromImageRe(`golang|docker\.io/golang|(?:[A-Za-z0-9.-]+(?::\d+)?/)?(?:[A-Za-z0-9.-]+/)*library/golang`)
 
 	// matches `ARG`/`ENV` declarations carrying the Go version of the builder image,
 	// as a `X.Y` or `X.Y.Z` version

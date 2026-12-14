@@ -288,10 +288,26 @@ RUN go build .
 	assert.Contains(t, result.Changes[0].NewContent, "FROM registry.example.com:5000/library/golang:1.26.2-alpine")
 }
 
+func TestDockerfileDockerHubQualified(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "Dockerfile", `FROM docker.io/golang:1.26.1 AS builder
+FROM docker.io/library/golang:1.26.1-alpine
+RUN go build .
+`)
+
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, result.Changes, 1)
+
+	assert.Contains(t, result.Changes[0].NewContent, "FROM docker.io/golang:1.26.2 AS builder")
+	assert.Contains(t, result.Changes[0].NewContent, "FROM docker.io/library/golang:1.26.2-alpine")
+}
+
 func TestDockerfileThirdPartyGolangImagesNotTouched(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "Dockerfile", `FROM myteam/golang:1.26.1
 FROM ghcr.io/someorg/golang:1.26.1
+FROM docker.io/myteam/golang:1.26.1
 FROM registry.example.com:5000/tools/golang:1.26.1-alpine
 `)
 
