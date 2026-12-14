@@ -39,7 +39,7 @@ In other words:
 - digest-pinned builder image references — `FROM golang:1.26.8@sha256:…` or tagless `FROM golang@sha256:…` — are never rewritten: the digest decides what is pulled (and a tagless reference carries no version to pin), so they are left untouched and reported for a manual digest update — in the PR body when a PR is opened, or as a warning in the action log when they are the only items needing attention (they alone open no PR); a tagged reference already at or above the target is not reported at all (the never-downgrade guard runs first), a tagless one always is
 - nothing is ever downgraded, a module's effective Go release included: references already at or above the target version are left untouched, and so is a whole `go.mod`/`go.work` file whose `toolchain` directive exceeds the target — removing it would silently downgrade the module, so normalization waits for a later release
 
-CI resolves the exact toolchain through `go-version-file: 'go.mod'` (the action suggests this migration in a dedicated PR, since `actions/setup-go` sets `GOTOOLCHAIN=local`), and development machines resolve it through Go's default `GOTOOLCHAIN=auto`.
+CI resolves the exact toolchain through `go-version-file: 'go.mod'` (the action suggests this migration in a dedicated PR, since `actions/setup-go` v6 and later set `GOTOOLCHAIN=local` — v5 and older do not, leaving Go's default `GOTOOLCHAIN=auto` in place, and Go may then download a newer toolchain than the installed release when a module requires one; an explicit `GOTOOLCHAIN: local` prevents toolchain switching), and development machines resolve it through Go's default `GOTOOLCHAIN=auto`.
 
 ## Inputs
 
