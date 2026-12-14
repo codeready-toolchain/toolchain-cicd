@@ -8,7 +8,7 @@ A GitHub Action (Docker container, Go-based) that checks for new Go versions and
 - Fetches latest stable versions from the official [Go downloads API](https://go.dev/dl/?mode=json)
 - Updates:
   - the `go` directive in all `go.mod` and `go.work` files, pinning the exact new Go release and removing `toolchain` directives (see [update strategy](#update-strategy))
-  - `FROM golang:…` lines in Dockerfiles/Containerfiles, including registry-qualified references such as `mirror.gcr.io/library/golang:` (preserving the registry, tag suffixes like `-alpine`, and multi-stage `AS` clauses)
+  - `FROM golang:…` lines in Dockerfiles/Containerfiles: the official image, by its Docker Hub short name or under the `library/golang` path of any registry hosting it (e.g. `mirror.gcr.io/library/golang:`), plus references listed in the [`additional-images`](#inputs) input — preserving the registry, tag suffixes like `-alpine`, and multi-stage `AS` clauses. Third-party images that only share the name are left untouched
   - `ARG`/`ENV` variables (`GO_VERSION`, `GOLANG_VERSION`, `GO_VER`)
   - Hardcoded `go-version:` in `actions/setup-go` workflow steps
 - Never touches references already at or above the target version (never-downgrade guard)
@@ -35,7 +35,7 @@ In other words:
 - the current version is read from the `toolchain` directive of the `go-version-file` if present, from the `go` directive otherwise (a language version such as `go 1.26` is read as `1.26.0`, and toolchain name suffixes such as `go1.26.8.linux-amd64` are tolerated)
 - the `go` directive of every `go.mod` and `go.work` file is set to the new release, unless it already requires a newer version; the guard reads the `go` directive itself, so a `toolchain` directive never masks an outdated `go` directive
 - every `toolchain` directive (including `toolchain default`) is removed on sight: the `go` directive is the single source of truth for the Go version
-- image references and hardcoded `go-version` values follow the same rule, preserving registries and tag suffixes
+- image references and hardcoded `go-version` values follow the same rule, preserving registries and tag suffixes; only the official `golang` image is rewritten — by its short name or under the `library/golang` path of any mirror — plus the images listed in the `additional-images` input
 - nothing is ever downgraded: references already at or above the target version are left untouched
 
 CI resolves the exact toolchain through `go-version-file: 'go.mod'` (the action suggests this migration in a dedicated PR, since `actions/setup-go` sets `GOTOOLCHAIN=local`), and development machines resolve it through Go's default `GOTOOLCHAIN=auto`.
@@ -51,6 +51,7 @@ CI resolves the exact toolchain through `go-version-file: 'go.mod'` (the action 
 | `labels` | No | `go-update` | Labels to apply to PRs (newline-separated) |
 | `exclude` | No | — | Glob patterns to exclude files from updates (newline-separated) |
 | `branch-prefix` | No | repository name | Prefix for branch names, separated by `/` |
+| `additional-images` | No | — | Additional `golang` builder image references to update in Dockerfiles/Containerfiles, without the tag (newline-separated, e.g. `registry.corp:5000/golang`) |
 
 ## Outputs
 
@@ -180,6 +181,21 @@ Branch names default to `<repository-name>/go-update-X.Y.Z`, which avoids collis
     token: ${{ steps.app-token.outputs.token }}
     branch-prefix: my-custom-prefix
 ```
+
+### Updating additional builder images
+
+Only the official `golang` image is updated, by its Docker Hub short name (`golang`) or under the `library/golang` path of any registry hosting it (e.g. `mirror.gcr.io/library/golang`, `public.ecr.aws/docker/library/golang`, or an internal pull-through proxy). If your registry mirrors it under a different path, or you maintain your own builder image, list its reference (without the tag) explicitly:
+
+```yaml
+- uses: codeready-toolchain/toolchain-cicd/go-update-action@master
+  with:
+    type: patch
+    token: ${{ steps.app-token.outputs.token }}
+    additional-images: |
+      registry.corp:5000/golang
+```
+
+Third-party images that only share the `golang` name (e.g. `myteam/golang`) are never updated unless listed here.
 
 ## Architecture
 

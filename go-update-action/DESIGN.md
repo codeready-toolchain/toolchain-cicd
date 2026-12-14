@@ -103,6 +103,7 @@ Lightweight, useful for filtering and dashboard queries. Reviewers are not auto-
 | `labels` | `go-update` | newline-separated |
 | `exclude` | (empty) | newline-separated glob patterns |
 | `branch-prefix` | repository name | `/`-separated prefix (see [Q37](#q37-branch-prefix-input)) |
+| `additional-images` | (empty) | newline-separated image references (see [Q40](#q40-which-golang-image-references-are-rewritten)) |
 
 ### Q15: Go toolchain source
 
@@ -247,7 +248,7 @@ If a repo has multiple Go modules (e.g., `./go.mod` and `tools/go.mod`), the act
 
 **Decision:** Only `golang:` official images.
 
-> **Updated:** superseded in part by [ADR-0001](../docs/adr/0001-exact-go-release-pinning.md) — references to the `golang` image are now matched and updated wherever it is hosted (eg: `mirror.gcr.io/library/golang:`), preserving the registry and tag suffixes.
+> **Updated:** superseded in part by [ADR-0001](../docs/adr/0001-exact-go-release-pinning.md) — references to the `golang` image are now matched and updated wherever it is hosted (eg: `mirror.gcr.io/library/golang:`), preserving the registry and tag suffixes. Restricted further by [Q40](#q40-which-golang-image-references-are-rewritten): only the official image's short name and `library/golang` mirror paths, plus the `additional-images` input anticipated below.
 
 The action only matches `golang:` images (the official Docker Hub image). Custom registry images (e.g., `custom-registry.io/myteam/go-builder:1.26.1`) are not updated. An `additional-images` input can be added later if needed.
 
@@ -294,3 +295,11 @@ No reference is ever rewritten to an older release than it already carries: refe
 **Decision:** One shared implementation, tolerant of toolchain name suffixes.
 
 Both the action (to detect whether an update is available) and the updater (for its never-downgrade guard) read Go versions from `go.mod`/`go.work` directives, and their regexes had drifted: the updater stripped `toolchain` directives carrying name suffixes (eg: `go1.26.8.linux-amd64`) while the action's reading required an exact `goX.Y.Z` and silently fell back to the `go` directive. The reading and rewriting of the directives now live in `internal/goversion` (`CurrentVersion` — toolchain-first, `GoDirectiveVersion` — `go` directive only, `SetGoDirective`) and are shared by both packages, so they cannot drift again; toolchain name suffixes and trailing comments are tolerated everywhere.
+
+### Q40: Which `golang` image references are rewritten?
+
+**Decision:** The official image and explicitly trusted references only.
+
+Round 9 (see Q38) matched the `golang` image wherever it was hosted, which was too broad: any `<namespace>/golang:<version>` reference was rewritten, including third-party images that only share the name (eg: `myteam/golang`, `ghcr.io/someorg/golang`) and whose rewritten tag may not exist — or point at an unrelated image.
+
+A mirror cannot be verified at rewrite time, so "actual mirror" is defined by shape: the official image is rewritten by its Docker Hub short name (`golang:…`) and under the `library/golang` path of any registry hosting it (eg: `mirror.gcr.io/library/golang:`, `public.ecr.aws/docker/library/golang:`, internal pull-through proxies), since mirrors preserve the upstream `library` namespace. Everything else requires an explicit opt-in through the `additional-images` input (image references without their tag, eg: `registry.corp:5000/golang`), which the never-downgrade guard applies to as well.

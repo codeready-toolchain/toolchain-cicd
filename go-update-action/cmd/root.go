@@ -21,16 +21,17 @@ func Execute() {
 
 func NewGoUpdateCmd() *cobra.Command {
 	var (
-		updateType    string
-		token         string
-		owner         string
-		repo          string
-		goVersionFile string
-		pathsRaw      string
-		labelsRaw     string
-		excludeRaw    string
-		branchPrefix  string
-		debug         bool
+		updateType       string
+		token            string
+		owner            string
+		repo             string
+		goVersionFile    string
+		pathsRaw         string
+		labelsRaw        string
+		excludeRaw       string
+		branchPrefix     string
+		additionalImages string
+		debug            bool
 	)
 
 	cmd := &cobra.Command{
@@ -48,13 +49,14 @@ func NewGoUpdateCmd() *cobra.Command {
 				branchPrefix = repo
 			}
 			cfg := action.Config{
-				UpdateType:    updateType,
-				Paths:         action.ParseNewlineSeparated(pathsRaw),
-				Labels:        action.ParseNewlineSeparated(labelsRaw),
-				Excludes:      action.ParseNewlineSeparated(excludeRaw),
-				Root:          ".",
-				GoVersionFile: goVersionFile,
-				BranchPrefix:  branchPrefix,
+				UpdateType:       updateType,
+				Paths:            action.ParseNewlineSeparated(pathsRaw),
+				Labels:           action.ParseNewlineSeparated(labelsRaw),
+				Excludes:         action.ParseNewlineSeparated(excludeRaw),
+				Root:             ".",
+				GoVersionFile:    goVersionFile,
+				BranchPrefix:     branchPrefix,
+				AdditionalImages: action.ParseNewlineSeparated(additionalImages),
 			}
 
 			opts := &slog.HandlerOptions{Level: slog.LevelInfo}
@@ -89,6 +91,7 @@ func NewGoUpdateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&labelsRaw, "labels", "go-update", "labels for PRs (newline-separated)")
 	cmd.Flags().StringVar(&excludeRaw, "exclude", "", "glob patterns to exclude (newline-separated)")
 	cmd.Flags().StringVar(&branchPrefix, "branch-prefix", "", "prefix for branch names, separated by '/' (defaults to the repository name)")
+	cmd.Flags().StringVar(&additionalImages, "additional-images", "", "additional golang builder image references to update in Dockerfiles/Containerfiles, without the tag (newline-separated)")
 	cmd.Flags().BoolVar(&debug, "debug", false, "debug mode")
 
 	return cmd

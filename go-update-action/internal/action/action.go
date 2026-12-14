@@ -41,6 +41,11 @@ type Config struct {
 	Root          string
 	GoVersionFile string
 	BranchPrefix  string
+
+	// AdditionalImages lists builder image references (without their tag) to
+	// rewrite in Dockerfiles/Containerfiles in addition to the official `golang`
+	// image (see updater.updateDockerfile)
+	AdditionalImages []string
 }
 
 type Result struct {
@@ -93,7 +98,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg Config, ghClient GitHubCl
 		return &Result{ActionTaken: "skipped"}, nil
 	}
 
-	scanResult, err := updater.ScanAndUpdate(cfg.Root, target.String(), cfg.Paths, cfg.Excludes)
+	scanResult, err := updater.ScanAndUpdate(cfg.Root, target.String(), cfg.Paths, cfg.Excludes, cfg.AdditionalImages)
 	if err != nil {
 		return nil, fmt.Errorf("scanning files: %w", err)
 	}

@@ -28,6 +28,10 @@ inputs:
     description: 'Prefix for branch names, separated from the branch name by a "/" (defaults to the repository name, to avoid branch name clashes across repositories sharing the same GitHub App installation)'
     required: false
     default: ''
+  additional-images:
+    description: 'Additional golang builder image references to update in Dockerfiles/Containerfiles, without the tag (newline-separated, e.g. registry.corp:5000/golang). The official image is always updated: as `golang` and under the `library` namespace of any registry hosting it (e.g. mirror.gcr.io/library/golang)'
+    required: false
+    default: ''
 
 outputs:
   pr-url:
@@ -50,5 +54,6 @@ runs:
     - --labels=${{ inputs.labels }}
     - --exclude=${{ inputs.exclude }}
     - --branch-prefix=${{ inputs.branch-prefix }}
+    - --additional-images=${{ inputs.additional-images }}
   # only the `inputs` context is allowed in `args` of a docker action: the repository owner and name
   # are read from the `GITHUB_REPOSITORY_OWNER` and `GITHUB_REPOSITORY` env vars set by the runner

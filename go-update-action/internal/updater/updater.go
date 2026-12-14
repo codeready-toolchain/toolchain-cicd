@@ -24,7 +24,7 @@ type Result struct {
 	Suggestions []SuggestionChange
 }
 
-func ScanAndUpdate(root string, to string, paths []string, excludes []string) (*Result, error) {
+func ScanAndUpdate(root, to string, paths, excludes, additionalImages []string) (*Result, error) {
 	result := &Result{}
 	seen := make(map[string]bool)
 
@@ -76,7 +76,7 @@ func ScanAndUpdate(root string, to string, paths []string, excludes []string) (*
 				}
 
 			case isDockerfile(name):
-				change, err := updateDockerfile(path, rel, to)
+				change, err := updateDockerfile(path, rel, to, additionalImages)
 				if err != nil {
 					return err
 				}

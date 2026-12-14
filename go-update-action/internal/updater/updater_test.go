@@ -32,7 +32,7 @@ require (
 )
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 1)
 
@@ -68,7 +68,7 @@ func TestGoModPinsExactRelease(t *testing.T) {
 			root := t.TempDir()
 			writeFile(t, root, "go.mod", tc.content)
 
-			result, err := updater.ScanAndUpdate(root, tc.to, []string{"."}, nil)
+			result, err := updater.ScanAndUpdate(root, tc.to, []string{"."}, nil, nil)
 			require.NoError(t, err)
 			require.Len(t, result.Changes, 1)
 			assert.Equal(t, tc.expected, result.Changes[0].NewContent)
@@ -147,7 +147,7 @@ func TestGoModRemovesToolchainDirectives(t *testing.T) {
 			root := t.TempDir()
 			writeFile(t, root, "go.mod", tc.content)
 
-			result, err := updater.ScanAndUpdate(root, tc.to, []string{"."}, nil)
+			result, err := updater.ScanAndUpdate(root, tc.to, []string{"."}, nil, nil)
 			require.NoError(t, err)
 			require.Len(t, result.Changes, 1)
 			assert.Equal(t, tc.expected, result.Changes[0].NewContent)
@@ -177,7 +177,7 @@ func TestGoModNeverDowngrades(t *testing.T) {
 			root := t.TempDir()
 			writeFile(t, root, "go.mod", tc.content)
 
-			result, err := updater.ScanAndUpdate(root, tc.to, []string{"."}, nil)
+			result, err := updater.ScanAndUpdate(root, tc.to, []string{"."}, nil, nil)
 			require.NoError(t, err)
 			assert.Empty(t, result.Changes)
 		})
@@ -190,7 +190,7 @@ func TestGoModMultiple(t *testing.T) {
 		writeFile(t, root, "go.mod", "module example.com/foo\n\ngo 1.26.1\n")
 		writeFile(t, root, "tools/go.mod", "module example.com/foo/tools\n\ngo 1.26.1\n")
 
-		result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+		result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 		require.NoError(t, err)
 		require.Len(t, result.Changes, 2)
 	})
@@ -200,7 +200,7 @@ func TestGoModMultiple(t *testing.T) {
 		writeFile(t, root, "go.mod", "module example.com/foo\n\ngo 1.26.1\n")
 		writeFile(t, root, "tools/go.mod", "module example.com/foo/tools\n\ngo 1.27.4\n")
 
-		result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+		result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 		require.NoError(t, err)
 		require.Len(t, result.Changes, 1)
 		assert.Equal(t, "go.mod", result.Changes[0].Path)
@@ -228,7 +228,7 @@ func TestGoWork(t *testing.T) {
 			root := t.TempDir()
 			writeFile(t, root, "go.work", tc.content)
 
-			result, err := updater.ScanAndUpdate(root, tc.to, []string{"."}, nil)
+			result, err := updater.ScanAndUpdate(root, tc.to, []string{"."}, nil, nil)
 			require.NoError(t, err)
 			if tc.content == tc.expected {
 				assert.Empty(t, result.Changes)
@@ -249,7 +249,7 @@ FROM alpine:3.18
 COPY --from=builder /app /app
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 1)
 
@@ -258,19 +258,50 @@ COPY --from=builder /app /app
 	assert.Contains(t, result.Changes[0].NewContent, "FROM alpine:3.18")
 }
 
-func TestDockerfileRegistryQualified(t *testing.T) {
+func TestDockerfileLibraryNamespaceMirrors(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "Containerfile", `FROM mirror.gcr.io/library/golang:1.26.1 AS builder
-FROM registry.example.com:5000/tools/golang:1.26.1-alpine
+FROM public.ecr.aws/docker/library/golang:1.26.1
+FROM registry.example.com:5000/library/golang:1.26.1-alpine
 RUN go build .
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 1)
 
 	assert.Contains(t, result.Changes[0].NewContent, "FROM mirror.gcr.io/library/golang:1.26.2 AS builder")
-	assert.Contains(t, result.Changes[0].NewContent, "FROM registry.example.com:5000/tools/golang:1.26.2-alpine")
+	assert.Contains(t, result.Changes[0].NewContent, "FROM public.ecr.aws/docker/library/golang:1.26.2")
+	assert.Contains(t, result.Changes[0].NewContent, "FROM registry.example.com:5000/library/golang:1.26.2-alpine")
+}
+
+func TestDockerfileThirdPartyGolangImagesNotTouched(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "Dockerfile", `FROM myteam/golang:1.26.1
+FROM ghcr.io/someorg/golang:1.26.1
+FROM registry.example.com:5000/tools/golang:1.26.1-alpine
+`)
+
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
+	require.NoError(t, err)
+	assert.Empty(t, result.Changes)
+}
+
+func TestDockerfileAdditionalImages(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "Dockerfile", `FROM registry.corp:5000/golang:1.26.1-alpine AS builder
+FROM registry.corp:5000/golang-foo:1.26.1
+FROM myteam/golang:1.27.9
+`)
+
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, []string{"registry.corp:5000/golang", "myteam/golang"})
+	require.NoError(t, err)
+	require.Len(t, result.Changes, 1)
+
+	assert.Contains(t, result.Changes[0].NewContent, "FROM registry.corp:5000/golang:1.26.2-alpine AS builder")
+	// an additional image matches its exact reference only, and is never downgraded
+	assert.Contains(t, result.Changes[0].NewContent, "FROM registry.corp:5000/golang-foo:1.26.1")
+	assert.Contains(t, result.Changes[0].NewContent, "FROM myteam/golang:1.27.9")
 }
 
 func TestDockerfileMinorOnlyTag(t *testing.T) {
@@ -279,7 +310,7 @@ func TestDockerfileMinorOnlyTag(t *testing.T) {
 RUN go build .
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 1)
 
@@ -294,7 +325,7 @@ FROM golang:1.26.1-bookworm AS test
 RUN go test .
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 1)
 
@@ -310,7 +341,7 @@ ENV GOLANG_VERSION=1.26.1
 ENV GO_VER=1.26
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 1)
 
@@ -327,7 +358,7 @@ func TestDockerfileNeverDowngrades(t *testing.T) {
 RUN echo hi
 `)
 
-		result, err := updater.ScanAndUpdate(root, "1.26.9", []string{"."}, nil)
+		result, err := updater.ScanAndUpdate(root, "1.26.9", []string{"."}, nil, nil)
 		require.NoError(t, err)
 		assert.Empty(t, result.Changes)
 	})
@@ -338,7 +369,7 @@ RUN echo hi
 FROM golang:1.27.4 AS verify
 `)
 
-		result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+		result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 		require.NoError(t, err)
 		require.Len(t, result.Changes, 1)
 		assert.Contains(t, result.Changes[0].NewContent, "FROM golang:1.26.2 AS build")
@@ -352,7 +383,7 @@ func TestDockerfileNoMatch(t *testing.T) {
 RUN npm install
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, result.Changes)
 }
@@ -363,7 +394,7 @@ func TestContainerfile(t *testing.T) {
 RUN go build .
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 1)
 
@@ -385,7 +416,7 @@ jobs:
       - run: go test ./...
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 1)
 
@@ -405,7 +436,7 @@ jobs:
           go-version: '1.25.3'
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 1)
 
@@ -424,7 +455,7 @@ jobs:
           go-version: '1.28.0'
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, result.Changes)
 }
@@ -442,7 +473,7 @@ jobs:
           go-version: 1.26.1
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 1)
 
@@ -463,7 +494,7 @@ jobs:
       - run: go test ./...
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Suggestions, 1)
 
@@ -487,7 +518,7 @@ jobs:
           go-version: ${{ matrix.go-version }}
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, result.Changes)
 	assert.Empty(t, result.Suggestions)
@@ -504,7 +535,7 @@ go 1.26.1
 	writeFile(t, root, "legacy/Dockerfile", `FROM golang:1.26.1
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, []string{"legacy/*"})
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, []string{"legacy/*"}, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 2)
 
@@ -522,7 +553,7 @@ func TestExcludeNestedPath(t *testing.T) {
 	writeFile(t, root, "go.mod", "module example.com/foo\n\ngo 1.26.1\n")
 	writeFile(t, root, "legacy/sub/Dockerfile", "FROM golang:1.26.1\n")
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, []string{"legacy/*"})
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, []string{"legacy/*"}, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 1)
 	assert.Equal(t, "go.mod", result.Changes[0].Path)
@@ -533,7 +564,7 @@ func TestExcludeByBasename(t *testing.T) {
 	writeFile(t, root, "go.mod", "module example.com/foo\n\ngo 1.26.1\n")
 	writeFile(t, root, "sub/Dockerfile.dev", "FROM golang:1.26.1\n")
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, []string{"Dockerfile.*"})
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, []string{"Dockerfile.*"}, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 1)
 	assert.Equal(t, "go.mod", result.Changes[0].Path)
@@ -544,7 +575,7 @@ func TestExcludeDeepNestedFixtures(t *testing.T) {
 	writeFile(t, root, "go.mod", "module example.com/foo\n\ngo 1.26.1\n")
 	writeFile(t, root, "test/fixtures/a/b/go.mod", "module fixtures\n\ngo 1.26.1\n")
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, []string{"test/fixtures/*"})
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, []string{"test/fixtures/*"}, nil)
 	require.NoError(t, err)
 	require.Len(t, result.Changes, 1)
 	assert.Equal(t, "go.mod", result.Changes[0].Path)
@@ -554,7 +585,7 @@ func TestScanPathOutsideRoot(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "go.mod", "module example.com/foo\n\ngo 1.26.1\n")
 
-	_, err := updater.ScanAndUpdate(root, "1.26.2", []string{"../../etc"}, []string{"*.txt"})
+	_, err := updater.ScanAndUpdate(root, "1.26.2", []string{"../../etc"}, []string{"*.txt"}, nil)
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "escapes root directory")
 }
@@ -569,7 +600,7 @@ Uses Go 1.26.1
 func main() {}
 `)
 
-	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil)
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, result.Changes)
 }
