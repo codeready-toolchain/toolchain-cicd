@@ -382,6 +382,55 @@ FROM golang:1.27.4 AS verify
 	})
 }
 
+func TestDockerfileDigestPinned(t *testing.T) {
+	t.Run("digest-pinned line is left untouched and reported", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, "Dockerfile", `FROM golang:1.26.8@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef AS builder
+RUN go build .
+FROM golang:1.26.1-alpine
+`)
+
+		result, err := updater.ScanAndUpdate(root, "1.26.9", []string{"."}, nil, nil)
+		require.NoError(t, err)
+		require.Len(t, result.Changes, 1)
+
+		// the tag is not bumped: the digest, not the tag, decides what is pulled,
+		// so a rewritten tag would keep building with the old release
+		assert.Contains(t, result.Changes[0].NewContent, "FROM golang:1.26.8@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef AS builder")
+		assert.Contains(t, result.Changes[0].NewContent, "FROM golang:1.26.9-alpine")
+
+		require.Len(t, result.DigestPinned, 1)
+		assert.Equal(t, "Dockerfile", result.DigestPinned[0].Path)
+		assert.Equal(t, "golang:1.26.8@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef AS builder", result.DigestPinned[0].Reference)
+	})
+
+	t.Run("reported even when nothing else changes", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, "Dockerfile", `FROM golang:1.26.8@sha256:abc123
+RUN go build .
+`)
+
+		result, err := updater.ScanAndUpdate(root, "1.26.9", []string{"."}, nil, nil)
+		require.NoError(t, err)
+		assert.Empty(t, result.Changes)
+		require.Len(t, result.DigestPinned, 1)
+		assert.Equal(t, "Dockerfile", result.DigestPinned[0].Path)
+		assert.Equal(t, "golang:1.26.8@sha256:abc123", result.DigestPinned[0].Reference)
+	})
+
+	t.Run("not reported when the tag is already at or above the target", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, "Dockerfile", `FROM golang:1.27.1@sha256:abc123
+RUN go build .
+`)
+
+		result, err := updater.ScanAndUpdate(root, "1.26.9", []string{"."}, nil, nil)
+		require.NoError(t, err)
+		assert.Empty(t, result.Changes)
+		assert.Empty(t, result.DigestPinned)
+	})
+}
+
 func TestDockerfileNoMatch(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "Dockerfile", `FROM node:18

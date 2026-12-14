@@ -53,28 +53,34 @@ func additionalImagesRe(images []string) *regexp.Regexp {
 //     short name (`golang:`) or under the `library` namespace of any registry hosting it
 //     (eg: `mirror.gcr.io/library/golang:`), plus the references listed in the
 //     `additional-images` input, given as a regex compiled once per scan. Third-party
-//     images that only share the name are left untouched.
+//     images that only share the name are left untouched, and so are digest-pinned
+//     references (eg: `golang:1.26.8@sha256:…`), which are returned separately: the
+//     digest, not the tag, decides what is pulled, so rewriting the tag would falsely
+//     record the new release as adopted.
 //   - `ARG`/`ENV` variables carrying the Go version are rewritten as well
 //
 // References older than the target version are rewritten; references already at the
 // target or at a newer version are left untouched (never-downgrade guard).
-func updateDockerfile(path, rel, to string, additionalRe *regexp.Regexp) (*FileChange, error) {
+func updateDockerfile(path, rel, to string, additionalRe *regexp.Regexp) (*FileChange, []DigestPinnedRef, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	target, err := goversion.Parse(to)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	old := string(content)
 	updated := old
 
-	updated = rewriteFromImages(updated, fromGolangRe, to, target)
+	var pinned []DigestPinnedRef
+	updated, skipped := rewriteFromImages(updated, fromGolangRe, to, target)
+	pinned = appendDigestPinned(pinned, rel, skipped)
 	if additionalRe != nil {
-		updated = rewriteFromImages(updated, additionalRe, to, target)
+		updated, skipped = rewriteFromImages(updated, additionalRe, to, target)
+		pinned = appendDigestPinned(pinned, rel, skipped)
 	}
 
 	updated = goVersionArgRe.ReplaceAllStringFunc(updated, func(match string) string {
@@ -89,27 +95,46 @@ func updateDockerfile(path, rel, to string, additionalRe *regexp.Regexp) (*FileC
 	old = strings.TrimRight(old, "\n") + "\n"
 
 	if updated == old {
-		return nil, nil
+		return nil, pinned, nil
 	}
 
 	return &FileChange{
 		Path:       rel,
 		OldContent: old,
 		NewContent: updated,
-	}, nil
+	}, pinned, nil
+}
+
+// appendDigestPinned pairs the references skipped by one rewrite pass with the file
+// they were found in.
+func appendDigestPinned(pinned []DigestPinnedRef, rel string, skipped []string) []DigestPinnedRef {
+	for _, ref := range skipped {
+		pinned = append(pinned, DigestPinnedRef{Path: rel, Reference: ref})
+	}
+	return pinned
 }
 
 // rewriteFromImages rewrites the `FROM` lines matching the given image regex to the
 // target version, preserving the image reference, the tag suffix and the rest of the
-// line; references already at or above the target version are left untouched.
-func rewriteFromImages(content string, re *regexp.Regexp, to string, target goversion.Version) string {
-	return re.ReplaceAllStringFunc(content, func(match string) string {
+// line; references already at or above the target version are left untouched. It also
+// returns the references it refused to rewrite because they are pinned by digest: in
+// a `FROM` line, `@` after the tag introduces the digest (eg: `@sha256:…`), which
+// decides what is pulled, so bumping the tag would leave the old release in place
+// while making the file claim the new one.
+func rewriteFromImages(content string, re *regexp.Regexp, to string, target goversion.Version) (string, []string) {
+	var skipped []string
+	updated := re.ReplaceAllStringFunc(content, func(match string) string {
 		sub := re.FindStringSubmatch(match)
 		if !needsUpdate(sub[3], target) {
+			return match // never rewrite to an older version
+		}
+		if strings.Contains(sub[5], "@") {
+			skipped = append(skipped, strings.TrimSpace(sub[2]+":"+sub[3]+sub[4]+sub[5]))
 			return match
 		}
 		return sub[1] + sub[2] + ":" + to + sub[4] + sub[5]
 	})
+	return updated, skipped
 }
 
 // needsUpdate returns true if the given version is valid and older than the target

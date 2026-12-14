@@ -107,6 +107,11 @@ func Run(ctx context.Context, logger *slog.Logger, cfg Config, ghClient GitHubCl
 	// (eg: a `toolchain` directive to remove, or a Dockerfile to update)
 	if len(scanResult.Changes) == 0 {
 		logger.Info("no files need updating")
+		// no PR to carry them: surface digest-pinned references in the log instead
+		for _, p := range scanResult.DigestPinned {
+			logger.Warn("digest-pinned reference left untouched — update the digest manually",
+				"path", p.Path, "reference", p.Reference)
+		}
 		return &Result{ActionTaken: "skipped"}, nil
 	}
 
@@ -130,7 +135,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg Config, ghClient GitHubCl
 		return nil, fmt.Errorf("creating commit: %w", err)
 	}
 
-	prBody := FormatPRBody(current, *target, scanResult.Changes, tidyWarning)
+	prBody := FormatPRBody(current, *target, scanResult.Changes, scanResult.DigestPinned, tidyWarning)
 	prURL, err := ghClient.CreatePR(ctx, logger, prTitle, prBody, branchName, cfg.Labels)
 	if err != nil {
 		return nil, fmt.Errorf("creating PR: %w", err)
@@ -325,7 +330,7 @@ func PrepareChangesWithTidy(ctx context.Context, logger *slog.Logger, root strin
 	return ghChanges, tidyWarning, nil
 }
 
-func FormatPRBody(current goversion.Version, target goversion.Version, changes []updater.FileChange, tidyWarning string) string {
+func FormatPRBody(current goversion.Version, target goversion.Version, changes []updater.FileChange, digestPinned []updater.DigestPinnedRef, tidyWarning string) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "## Go version update: %s → %s\n\n", current.String(), target.String())
 
@@ -335,6 +340,14 @@ func FormatPRBody(current goversion.Version, target goversion.Version, changes [
 	fmt.Fprintf(&sb, "### Changed files\n\n")
 	for _, c := range changes {
 		fmt.Fprintf(&sb, "- `%s`\n", c.Path)
+	}
+
+	if len(digestPinned) > 0 {
+		fmt.Fprintf(&sb, "\n### Digest-pinned references left untouched\n\n")
+		fmt.Fprintf(&sb, "The tags of these builder image references were left untouched: they are pinned by digest, so rewriting the tag would not change what is pulled. Update the digest manually:\n\n")
+		for _, p := range digestPinned {
+			fmt.Fprintf(&sb, "- `%s`: `%s`\n", p.Path, p.Reference)
+		}
 	}
 
 	if tidyWarning != "" {

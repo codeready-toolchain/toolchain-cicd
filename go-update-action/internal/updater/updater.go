@@ -19,9 +19,19 @@ type SuggestionChange struct {
 	NewContent string
 }
 
+// DigestPinnedRef is a builder image reference pinned by digest (eg:
+// `golang:1.26.8@sha256:…`) whose tag is due for an update but was left untouched:
+// the digest, not the tag, decides what is pulled, so rewriting the tag would
+// falsely record the new Go release as adopted. The digest must be updated manually.
+type DigestPinnedRef struct {
+	Path      string // relative to the repo root
+	Reference string // the image reference as written, including the digest pin
+}
+
 type Result struct {
-	Changes     []FileChange
-	Suggestions []SuggestionChange
+	Changes      []FileChange
+	Suggestions  []SuggestionChange
+	DigestPinned []DigestPinnedRef
 }
 
 func ScanAndUpdate(root, to string, paths, excludes, additionalImages []string) (*Result, error) {
@@ -78,13 +88,18 @@ func ScanAndUpdate(root, to string, paths, excludes, additionalImages []string) 
 				}
 
 			case isDockerfile(name):
-				change, err := updateDockerfile(path, rel, to, additionalRe)
+				change, pinned, err := updateDockerfile(path, rel, to, additionalRe)
 				if err != nil {
 					return err
 				}
 				if change != nil {
 					seen[rel] = true
 					result.Changes = append(result.Changes, *change)
+				}
+				// reported even when nothing else in the file needs updating
+				if len(pinned) > 0 {
+					seen[rel] = true
+					result.DigestPinned = append(result.DigestPinned, pinned...)
 				}
 
 			case isWorkflowFile(rel):

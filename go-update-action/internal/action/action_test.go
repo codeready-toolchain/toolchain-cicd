@@ -430,7 +430,7 @@ func TestFormatPRBody(t *testing.T) {
 			{Path: "go.mod"},
 			{Path: "Dockerfile"},
 		}
-		body := FormatPRBody(current, target, changes, "")
+		body := FormatPRBody(current, target, changes, nil, "")
 		assert.Contains(t, body, "1.26.0 → 1.26.1")
 		assert.Contains(t, body, "release#go1.26")
 		assert.Contains(t, body, "- `go.mod`")
@@ -442,9 +442,22 @@ func TestFormatPRBody(t *testing.T) {
 		changes := []updater.FileChange{
 			{Path: "go.mod"},
 		}
-		body := FormatPRBody(current, target, changes, "some warning")
+		body := FormatPRBody(current, target, changes, nil, "some warning")
 		assert.Contains(t, body, "### Warnings")
 		assert.Contains(t, body, "some warning")
+	})
+
+	t.Run("with digest-pinned references", func(t *testing.T) {
+		changes := []updater.FileChange{
+			{Path: "go.mod"},
+		}
+		pinned := []updater.DigestPinnedRef{
+			{Path: "Dockerfile", Reference: "golang:1.26.8@sha256:abc123"},
+		}
+		body := FormatPRBody(current, target, changes, pinned, "")
+		assert.Contains(t, body, "### Digest-pinned references left untouched")
+		assert.Contains(t, body, "- `Dockerfile`: `golang:1.26.8@sha256:abc123`")
+		assert.NotContains(t, body, "### Warnings")
 	})
 }
 
