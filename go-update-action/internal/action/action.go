@@ -48,11 +48,6 @@ type Result struct {
 	PRURL       string
 }
 
-var (
-	goDirectiveRe        = regexp.MustCompile(`(?m)^go\s+(\d+\.\d+(?:\.\d+)?)\s*$`)
-	toolchainDirectiveRe = regexp.MustCompile(`(?m)^toolchain\s+go(\d+\.\d+\.\d+)(?:[ \t]*//.*)?\s*$`)
-)
-
 func Run(ctx context.Context, logger *slog.Logger, cfg Config, ghClient GitHubClient, tidy TidyFunc) (*Result, error) {
 	if len(cfg.Labels) == 0 {
 		return nil, fmt.Errorf("at least one label is required")
@@ -162,21 +157,17 @@ func BranchName(prefix, name string) string {
 
 // ReadCurrentVersion reads the Go version actually used to build the module from the
 // given `go.mod` (or `go.work`) file: the version from the `toolchain` directive if
-// present, from the `go` directive otherwise.
+// present, from the `go` directive otherwise (see goversion.CurrentVersion).
 func ReadCurrentVersion(goModPath string) (goversion.Version, error) {
 	content, err := os.ReadFile(goModPath)
 	if err != nil {
 		return goversion.Version{}, fmt.Errorf("reading %s: %w", goModPath, err)
 	}
-	// the toolchain directive, when present, is the version actually used to build the module
-	if matches := toolchainDirectiveRe.FindSubmatch(content); matches != nil {
-		return goversion.Parse(string(matches[1]))
-	}
-	matches := goDirectiveRe.FindSubmatch(content)
-	if matches == nil {
+	current := goversion.CurrentVersion(string(content))
+	if current == nil {
 		return goversion.Version{}, fmt.Errorf("no go directive found in %s", goModPath)
 	}
-	return goversion.Parse(string(matches[1]))
+	return *current, nil
 }
 
 type outdatedPR struct {

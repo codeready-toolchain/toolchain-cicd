@@ -32,7 +32,7 @@ Every Go version reference in the repository is pinned to the exact new Go relea
 | Workflow `go-version:` | `go-version: '1.26.8'` → `go-version: '1.27.6'` |
 
 In other words:
-- the current version is read from the `toolchain` directive of the `go-version-file` if present, from the `go` directive otherwise (a language version such as `go 1.26` is read as `1.26.0`)
+- the current version is read from the `toolchain` directive of the `go-version-file` if present, from the `go` directive otherwise (a language version such as `go 1.26` is read as `1.26.0`, and toolchain name suffixes such as `go1.26.8.linux-amd64` are tolerated)
 - the `go` directive of every `go.mod` and `go.work` file is set to the new release, unless it already requires a newer version; the guard reads the `go` directive itself, so a `toolchain` directive never masks an outdated `go` directive
 - every `toolchain` directive (including `toolchain default`) is removed on sight: the `go` directive is the single source of truth for the Go version
 - image references and hardcoded `go-version` values follow the same rule, preserving registries and tag suffixes
@@ -193,6 +193,7 @@ go-update-action/
 ├── internal/
 │   ├── goversion/
 │   │   ├── version.go            # Version parsing and comparison
+│   │   ├── directives.go         # Read and rewrite Go versions in go.mod/go.work directives
 │   │   └── detect_release.go     # Fetch latest releases from Go API
 │   ├── updater/
 │   │   ├── updater.go            # File scanning orchestration
