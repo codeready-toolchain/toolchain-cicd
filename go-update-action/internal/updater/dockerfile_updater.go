@@ -9,13 +9,20 @@ import (
 )
 
 var (
-	// matches `FROM` lines referencing the official `golang` builder image, either
-	// by its Docker Hub short name (`golang`, `docker.io/golang` — an explicit
-	// alternative, since making `library/` optional in the general pattern would
-	// also match third-party `myteam/golang` references) or under the `library`
-	// namespace of any registry hosting it (eg: `mirror.gcr.io/library/golang:`),
-	// with a `X.Y` or `X.Y.Z` version and an optional tag suffix (eg: `-alpine`)
-	fromGolangRe = fromImageRe(`golang|docker\.io/golang|(?:[A-Za-z0-9.-]+(?::\d+)?/)?(?:[A-Za-z0-9.-]+/)*library/golang`)
+	// the official `golang` builder image, either by its Docker Hub short name
+	// (`golang`, `docker.io/golang` — an explicit alternative, since making
+	// `library/` optional in the general pattern would also match third-party
+	// `myteam/golang` references) or under the `library` namespace of any registry
+	// hosting it (eg: `mirror.gcr.io/library/golang`)
+	golangImage = `golang|docker\.io/golang|(?:[A-Za-z0-9.-]+(?::\d+)?/)?(?:[A-Za-z0-9.-]+/)*library/golang`
+
+	// matches `FROM` lines referencing the official `golang` builder image with a
+	// `X.Y` or `X.Y.Z` version and an optional tag suffix (eg: `-alpine`)
+	fromGolangRe = fromImageRe(golangImage)
+
+	// matches tagless `FROM` lines referencing the official `golang` builder image
+	// pinned by digest (eg: `golang@sha256:…`)
+	fromGolangDigestRe = fromImageDigestRe(golangImage)
 
 	// matches `ARG`/`ENV` declarations carrying the Go version of the builder image,
 	// as a `X.Y` or `X.Y.Z` version
@@ -30,11 +37,21 @@ func fromImageRe(image string) *regexp.Regexp {
 	return regexp.MustCompile(`(?m)^(FROM\s+)(` + image + `):(\d+\.\d+(?:\.\d+)?)(-[A-Za-z0-9._-]+)?(.*)$`)
 }
 
-// additionalImagesRe returns a regex matching `FROM` lines referencing one of the
+// fromImageDigestRe returns a regex matching tagless `FROM` lines referencing the
+// given builder image pattern pinned by digest (eg: `golang@sha256:…`): the capture
+// groups are the `FROM` keyword, the image reference, the digest pin, and the rest
+// of the line (eg: ` AS builder`).
+func fromImageDigestRe(image string) *regexp.Regexp {
+	return regexp.MustCompile(`(?m)^(FROM\s+)(` + image + `)(@\S+)(.*)$`)
+}
+
+// additionalImagesRe returns regexes matching `FROM` lines referencing one of the
 // given additional builder images (image references without their tag, eg:
-// `registry.corp:5000/golang`), or nil when none is given. ScanAndUpdate compiles
-// it once per scan, like the package-level regexes, not once per scanned file.
-func additionalImagesRe(images []string) *regexp.Regexp {
+// `registry.corp:5000/golang`): the first one for tagged references, the second
+// one for tagless digest-pinned references. Both are nil when no image is given.
+// ScanAndUpdate compiles them once per scan, like the package-level regexes, not
+// once per scanned file.
+func additionalImagesRe(images []string) (tagged, digest *regexp.Regexp) {
 	var quoted []string
 	for _, image := range images {
 		if image = strings.TrimSpace(image); image != "" {
@@ -42,9 +59,10 @@ func additionalImagesRe(images []string) *regexp.Regexp {
 		}
 	}
 	if len(quoted) == 0 {
-		return nil
+		return nil, nil
 	}
-	return fromImageRe(strings.Join(quoted, "|"))
+	alternation := strings.Join(quoted, "|")
+	return fromImageRe(alternation), fromImageDigestRe(alternation)
 }
 
 // updateDockerfile pins the references to the Go release in a Dockerfile or Containerfile
@@ -54,16 +72,17 @@ func additionalImagesRe(images []string) *regexp.Regexp {
 //     line (eg: ` AS builder`). Only the official image is rewritten: by its Docker Hub
 //     short name (`golang:`) or under the `library` namespace of any registry hosting it
 //     (eg: `mirror.gcr.io/library/golang:`), plus the references listed in the
-//     `additional-images` input, given as a regex compiled once per scan. Third-party
+//     `additional-images` input, given as regexes compiled once per scan. Third-party
 //     images that only share the name are left untouched, and so are digest-pinned
-//     references (eg: `golang:1.26.8@sha256:…`), which are returned separately: the
-//     digest, not the tag, decides what is pulled, so rewriting the tag would falsely
-//     record the new release as adopted.
+//     references — tagged (eg: `golang:1.26.8@sha256:…`) or tagless (eg:
+//     `golang@sha256:…`) — which are returned separately: the digest, not the tag,
+//     decides what is pulled, so rewriting the tag would falsely record the new
+//     release as adopted, and a tagless reference carries no version to pin at all.
 //   - `ARG`/`ENV` variables carrying the Go version are rewritten as well
 //
 // References older than the target version are rewritten; references already at the
 // target or at a newer version are left untouched (never-downgrade guard).
-func updateDockerfile(path, rel, to string, additionalRe *regexp.Regexp) (*FileChange, []DigestPinnedRef, error) {
+func updateDockerfile(path, rel, to string, additionalRe, additionalDigestRe *regexp.Regexp) (*FileChange, []DigestPinnedRef, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil, nil, err
@@ -80,9 +99,11 @@ func updateDockerfile(path, rel, to string, additionalRe *regexp.Regexp) (*FileC
 	var pinned []DigestPinnedRef
 	updated, skipped := rewriteFromImages(updated, fromGolangRe, to, target)
 	pinned = appendDigestPinned(pinned, rel, skipped)
+	pinned = appendDigestPinned(pinned, rel, digestPinnedRefs(old, fromGolangDigestRe))
 	if additionalRe != nil {
 		updated, skipped = rewriteFromImages(updated, additionalRe, to, target)
 		pinned = appendDigestPinned(pinned, rel, skipped)
+		pinned = appendDigestPinned(pinned, rel, digestPinnedRefs(old, additionalDigestRe))
 	}
 
 	updated = goVersionArgRe.ReplaceAllStringFunc(updated, func(match string) string {
@@ -114,6 +135,18 @@ func appendDigestPinned(pinned []DigestPinnedRef, rel string, skipped []string) 
 		pinned = append(pinned, DigestPinnedRef{Path: rel, Reference: ref})
 	}
 	return pinned
+}
+
+// digestPinnedRefs returns the tagless digest-pinned references (eg:
+// `golang@sha256:…`) of the given image regex found in the content. They carry no
+// tag, so the never-downgrade guard cannot run without a version to compare: they
+// are reported unconditionally, for a manual digest update.
+func digestPinnedRefs(content string, re *regexp.Regexp) []string {
+	var refs []string
+	for _, match := range re.FindAllStringSubmatch(content, -1) {
+		refs = append(refs, strings.TrimSpace(match[2]+match[3]+match[4]))
+	}
+	return refs
 }
 
 // rewriteFromImages rewrites the `FROM` lines matching the given image regex to the

@@ -308,12 +308,14 @@ func TestDockerfileThirdPartyGolangImagesNotTouched(t *testing.T) {
 	writeFile(t, root, "Dockerfile", `FROM myteam/golang:1.26.1
 FROM ghcr.io/someorg/golang:1.26.1
 FROM docker.io/myteam/golang:1.26.1
+FROM myteam/golang@sha256:abc123
 FROM registry.example.com:5000/tools/golang:1.26.1-alpine
 `)
 
 	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, result.Changes)
+	assert.Empty(t, result.DigestPinned)
 }
 
 func TestDockerfileAdditionalImages(t *testing.T) {
@@ -440,6 +442,33 @@ RUN go build .
 		require.Len(t, result.DigestPinned, 1)
 		assert.Equal(t, "Dockerfile", result.DigestPinned[0].Path)
 		assert.Equal(t, "golang:1.26.8@sha256:abc123", result.DigestPinned[0].Reference)
+	})
+
+	t.Run("tagless digest-pinned reference is reported", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, "Dockerfile", `FROM golang@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef AS builder
+RUN go build .
+`)
+
+		result, err := updater.ScanAndUpdate(root, "1.26.9", []string{"."}, nil, nil)
+		require.NoError(t, err)
+		assert.Empty(t, result.Changes)
+		require.Len(t, result.DigestPinned, 1)
+		assert.Equal(t, "Dockerfile", result.DigestPinned[0].Path)
+		assert.Equal(t, "golang@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef AS builder", result.DigestPinned[0].Reference)
+	})
+
+	t.Run("tagless digest-pinned additional image is reported", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, "Dockerfile", `FROM registry.corp:5000/golang@sha256:abc123
+RUN go build .
+`)
+
+		result, err := updater.ScanAndUpdate(root, "1.26.9", []string{"."}, nil, []string{"registry.corp:5000/golang"})
+		require.NoError(t, err)
+		assert.Empty(t, result.Changes)
+		require.Len(t, result.DigestPinned, 1)
+		assert.Equal(t, "registry.corp:5000/golang@sha256:abc123", result.DigestPinned[0].Reference)
 	})
 
 	t.Run("not reported when the tag is already at or above the target", func(t *testing.T) {
