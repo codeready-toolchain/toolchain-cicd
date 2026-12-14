@@ -54,6 +54,9 @@ runs:
     - --labels=${{ inputs.labels }}
     - --exclude=${{ inputs.exclude }}
     - --branch-prefix=${{ inputs.branch-prefix }}
-    - --additional-images=${{ inputs.additional-images }}
+    # `--additional-images` is not passed yet: the pinned image does not register the flag, and an
+    # unknown flag fails every run. Re-add `- --additional-images=${{ inputs.additional-images }}`
+    # when pinning an image built from a commit that registers it — the pin PR opened by the
+    # 'Publish go-update-action' workflow only updates the `image:` line below.
   # only the `inputs` context is allowed in `args` of a docker action: the repository owner and name
   # are read from the `GITHUB_REPOSITORY_OWNER` and `GITHUB_REPOSITORY` env vars set by the runner
