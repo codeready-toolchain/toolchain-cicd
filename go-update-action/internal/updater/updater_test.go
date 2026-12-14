@@ -499,6 +499,25 @@ RUN go build .
 	})
 }
 
+func TestDockerfilePrereleaseTagsUntouched(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "Dockerfile", `FROM golang:1.26rc1
+FROM golang:1.26rc1-alpine AS builder
+FROM golang:1.26.1-bookworm AS base
+RUN go build .
+`)
+
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, result.Changes, 1)
+
+	// the prerelease tags must stay byte-for-byte intact, not rewritten to
+	// corrupted tags such as `golang:1.26.2rc1`
+	assert.Contains(t, result.Changes[0].NewContent, "FROM golang:1.26rc1\n")
+	assert.Contains(t, result.Changes[0].NewContent, "FROM golang:1.26rc1-alpine AS builder\n")
+	assert.Contains(t, result.Changes[0].NewContent, "FROM golang:1.26.2-bookworm AS base\n")
+}
+
 func TestDockerfileNoMatch(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "Dockerfile", `FROM node:18

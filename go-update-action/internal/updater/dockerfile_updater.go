@@ -33,9 +33,12 @@ var (
 
 // fromImageRe returns a regex matching `FROM` lines referencing the given builder
 // image pattern (an image reference without its tag), with a `X.Y` or `X.Y.Z`
-// version and an optional tag suffix (eg: `-alpine`).
+// version and an optional tag suffix (eg: `-alpine`). The rest of the line must
+// start at a tag boundary — a space, a tab, a `@` digest pin, or the end of the
+// line — so unsupported tags such as prereleases (eg: `1.26rc1`) never match
+// partially: the line is left untouched instead of rewritten to a corrupted tag.
 func fromImageRe(image string) *regexp.Regexp {
-	return regexp.MustCompile(`(?m)^(FROM\s+)(` + image + `):(\d+\.\d+(?:\.\d+)?)(-[A-Za-z0-9._-]+)?(.*)$`)
+	return regexp.MustCompile(`(?m)^(FROM\s+)(` + image + `):(\d+\.\d+(?:\.\d+)?)(-[A-Za-z0-9._-]+)?((?:[ \t@].*)?\r?)$`)
 }
 
 // fromImageDigestRe returns a regex matching tagless `FROM` lines referencing the
