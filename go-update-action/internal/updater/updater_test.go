@@ -127,20 +127,20 @@ func TestGoModRemovesToolchainDirectives(t *testing.T) {
 			content:  "module example.com/foo\n\ngo 1.26\n\ntoolchain go1.26.8\n\nrequire github.com/some/pkg v1.0.0\n",
 			expected: "module example.com/foo\n\ngo 1.26.9\n\nrequire github.com/some/pkg v1.0.0\n",
 		},
-		"toolchain newer than the target does not mask an outdated go directive": {
+		"toolchain newer than the target leaves the file untouched": {
 			to:       "1.26.9",
 			content:  "module example.com/foo\n\ngo 1.26.5\n\ntoolchain go1.26.10\n",
-			expected: "module example.com/foo\n\ngo 1.26.9\n",
+			expected: "module example.com/foo\n\ngo 1.26.5\n\ntoolchain go1.26.10\n",
 		},
-		"language version masked by a newer toolchain": {
+		"language version masked by a newer toolchain is left untouched": {
 			to:       "1.26.9",
 			content:  "module example.com/foo\n\ngo 1.26\n\ntoolchain go1.26.10\n",
-			expected: "module example.com/foo\n\ngo 1.26.9\n",
+			expected: "module example.com/foo\n\ngo 1.26\n\ntoolchain go1.26.10\n",
 		},
 		"go directive newer than the target is left unchanged": {
 			to:       "1.26.9",
 			content:  "module example.com/foo\n\ngo 1.26.10\n\ntoolchain go1.26.10\n",
-			expected: "module example.com/foo\n\ngo 1.26.10\n",
+			expected: "module example.com/foo\n\ngo 1.26.10\n\ntoolchain go1.26.10\n",
 		},
 		"CRLF line endings": {
 			to:       "1.26.9",
@@ -154,6 +154,10 @@ func TestGoModRemovesToolchainDirectives(t *testing.T) {
 
 			result, err := updater.ScanAndUpdate(root, tc.to, []string{"."}, nil, nil)
 			require.NoError(t, err)
+			if tc.content == tc.expected {
+				assert.Empty(t, result.Changes)
+				return
+			}
 			require.Len(t, result.Changes, 1)
 			assert.Equal(t, tc.expected, result.Changes[0].NewContent)
 		})
@@ -176,6 +180,10 @@ func TestGoModNeverDowngrades(t *testing.T) {
 		"language version on a newer minor than target": {
 			to:      "1.26.9",
 			content: "module example.com/foo\n\ngo 1.27\n",
+		},
+		"toolchain newer than the target": {
+			to:      "1.26.9",
+			content: "module example.com/foo\n\ngo 1.26.5\n\ntoolchain go1.26.10\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

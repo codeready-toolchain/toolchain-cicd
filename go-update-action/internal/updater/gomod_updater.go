@@ -20,8 +20,13 @@ var (
 //   - `toolchain` directives are removed entirely (including `toolchain default`),
 //     so that the `go` directive is the single source of truth for the Go version
 //
-// Since the `toolchain` directive is removed, it cannot mask an outdated `go`
-// directive: the guard evaluates the `go` directive alone.
+// The whole file is left untouched when its effective version — the `toolchain`
+// directive's if present, the `go` directive's otherwise — is newer than the
+// target: removing a `toolchain` directive newer than the target would silently
+// downgrade the module's effective Go release. At or below the target, stripping
+// the `toolchain` directive only moves the effective version up, and the removed
+// directive can no longer mask an outdated `go` directive: the guard evaluates
+// the `go` directive alone.
 func updateGoMod(path, rel, to string) (*FileChange, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
@@ -29,13 +34,21 @@ func updateGoMod(path, rel, to string) (*FileChange, error) {
 	}
 
 	old := string(content)
-	// the `toolchain` directive is removed even if the `go` directive is not updated
-	updated := toolchainDirectiveRe.ReplaceAllString(old, "")
 
 	target, err := goversion.Parse(to)
 	if err != nil {
 		return nil, err
 	}
+
+	// never downgrade the effective toolchain: removing a `toolchain` directive
+	// newer than the target would silently downgrade the module's effective
+	// Go release
+	if current := goversion.CurrentVersion(old); current != nil && current.Compare(target) > 0 {
+		return nil, nil
+	}
+
+	// the `toolchain` directive is removed even if the `go` directive is not updated
+	updated := toolchainDirectiveRe.ReplaceAllString(old, "")
 	if current := goversion.GoDirectiveVersion(old); current != nil && current.Compare(target) < 0 {
 		updated = goversion.SetGoDirective(updated, to)
 	}
