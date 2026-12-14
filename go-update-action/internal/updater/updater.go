@@ -26,7 +26,7 @@ type SuggestionChange struct {
 // reference carries no version to pin at all. The digest must be updated manually.
 type DigestPinnedRef struct {
 	Path      string // relative to the repo root
-	Reference string // the image reference as written, including the digest pin
+	Reference string // the image reference as written, including the digest pin (any `AS` stage alias excluded)
 }
 
 type Result struct {

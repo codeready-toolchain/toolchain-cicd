@@ -427,7 +427,7 @@ FROM golang:1.26.1-alpine
 
 		require.Len(t, result.DigestPinned, 1)
 		assert.Equal(t, "Dockerfile", result.DigestPinned[0].Path)
-		assert.Equal(t, "golang:1.26.8@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef AS builder", result.DigestPinned[0].Reference)
+		assert.Equal(t, "golang:1.26.8@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", result.DigestPinned[0].Reference)
 	})
 
 	t.Run("reported even when nothing else changes", func(t *testing.T) {
@@ -455,7 +455,7 @@ RUN go build .
 		assert.Empty(t, result.Changes)
 		require.Len(t, result.DigestPinned, 1)
 		assert.Equal(t, "Dockerfile", result.DigestPinned[0].Path)
-		assert.Equal(t, "golang@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef AS builder", result.DigestPinned[0].Reference)
+		assert.Equal(t, "golang@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", result.DigestPinned[0].Reference)
 	})
 
 	t.Run("tagless digest-pinned additional image is reported", func(t *testing.T) {

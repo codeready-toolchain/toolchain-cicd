@@ -144,7 +144,7 @@ func appendDigestPinned(pinned []DigestPinnedRef, rel string, skipped []string) 
 func digestPinnedRefs(content string, re *regexp.Regexp) []string {
 	var refs []string
 	for _, match := range re.FindAllStringSubmatch(content, -1) {
-		refs = append(refs, strings.TrimSpace(match[2]+match[3]+match[4]))
+		refs = append(refs, match[2]+match[3])
 	}
 	return refs
 }
@@ -164,7 +164,7 @@ func rewriteFromImages(content string, re *regexp.Regexp, to string, target gove
 			return match // never rewrite to an older version
 		}
 		if strings.Contains(sub[5], "@") {
-			skipped = append(skipped, strings.TrimSpace(sub[2]+":"+sub[3]+sub[4]+sub[5]))
+			skipped = append(skipped, sub[2]+":"+sub[3]+sub[4]+strings.Fields(sub[5])[0])
 			return match
 		}
 		return sub[1] + sub[2] + ":" + to + sub[4] + sub[5]
