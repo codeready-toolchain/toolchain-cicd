@@ -8,7 +8,7 @@ A GitHub Action (Docker container, Go-based) that checks for new Go versions and
 - Fetches latest stable versions from the official [Go downloads API](https://go.dev/dl/?mode=json)
 - Updates:
   - the `go` directive in all `go.mod` and `go.work` files, pinning the exact new Go release and removing `toolchain` directives (see [update strategy](#update-strategy))
-  - `FROM golang:…` lines in Dockerfiles/Containerfiles: the official image, by its Docker Hub short name (`golang`, `docker.io/golang`) or under the `library/golang` path of any registry hosting it (e.g. `mirror.gcr.io/library/golang:`), plus references listed in the [`additional-images`](#inputs) input — preserving the registry, tag suffixes like `-alpine`, and multi-stage `AS` clauses. Third-party images that only share the name are left untouched, and so are digest-pinned references (`…@sha256:…`): the digest, not the tag, decides what is pulled, so they are listed in the PR body instead
+  - `FROM golang:…` lines in Dockerfiles/Containerfiles: the official image, by its Docker Hub short name (`golang`, `docker.io/golang`) or under the `library/golang` path of any registry hosting it (e.g. `mirror.gcr.io/library/golang:`), plus references listed in the [`additional-images`](#inputs) input — preserving the registry, tag suffixes like `-alpine`, and multi-stage `AS` clauses. Third-party images that only share the name are left untouched, and so are digest-pinned references (`…@sha256:…`): the digest, not the tag, decides what is pulled, so they are reported instead — in the PR body when a PR is opened, or as a warning in the action log when they are the only items needing attention
   - `ARG`/`ENV` variables (`GO_VERSION`, `GOLANG_VERSION`, `GO_VER`)
   - Hardcoded `go-version:` in `actions/setup-go` workflow steps
 - Never touches references already at or above the target version (never-downgrade guard)
@@ -17,7 +17,7 @@ A GitHub Action (Docker container, Go-based) that checks for new Go versions and
 - Opens a PR whenever any file needs updating; `action-taken` is `skipped` when no file needs updating (and also when no newer release exists or a PR is already open)
 - Handles duplicate PRs: skips if one already exists, closes-and-replaces if a newer version is available
 - Automatically opens a separate suggestion PR to replace hardcoded `go-version:` with `go-version-file: 'go.mod'`
-- PR bodies include links to Go release notes, a list of changed files, and any digest-pinned references left untouched
+- PR bodies include links to Go release notes, a list of changed files, and any reported digest-pinned references left untouched
 
 ## Update strategy
 
@@ -36,7 +36,7 @@ In other words:
 - the `go` directive of every `go.mod` and `go.work` file is set to the new release, unless it already requires a newer version; the guard reads the `go` directive itself, so a `toolchain` directive never masks an outdated `go` directive, and trailing comments are preserved
 - every `toolchain` directive (including `toolchain default`) is removed on sight, making the `go` directive the single source of truth for the Go version — unless the file's effective version (its `toolchain` directive if present, its `go` directive otherwise) is newer than the target, in which case the whole file is left untouched
 - image references and hardcoded `go-version` values follow the same rule, preserving registries and tag suffixes; two-component values such as `go-version: '1.26'` are pinned to the exact release as well, so the suggestion PR reaches these workflows too; only the official `golang` image is rewritten — by its short name (`golang`, `docker.io/golang`) or under the `library/golang` path of any mirror — plus the images listed in the `additional-images` input
-- digest-pinned builder image references — `FROM golang:1.26.8@sha256:…` or tagless `FROM golang@sha256:…` — are never rewritten: the digest decides what is pulled (and a tagless reference carries no version to pin), so they are left untouched and listed in the PR body for a manual digest update
+- digest-pinned builder image references — `FROM golang:1.26.8@sha256:…` or tagless `FROM golang@sha256:…` — are never rewritten: the digest decides what is pulled (and a tagless reference carries no version to pin), so they are left untouched and reported for a manual digest update — in the PR body when a PR is opened, or as a warning in the action log when they are the only items needing attention (they alone open no PR); a tagged reference already at or above the target is not reported at all (the never-downgrade guard runs first), a tagless one always is
 - nothing is ever downgraded, a module's effective Go release included: references already at or above the target version are left untouched, and so is a whole `go.mod`/`go.work` file whose `toolchain` directive exceeds the target — removing it would silently downgrade the module, so normalization waits for a later release
 
 CI resolves the exact toolchain through `go-version-file: 'go.mod'` (the action suggests this migration in a dedicated PR, since `actions/setup-go` sets `GOTOOLCHAIN=local`), and development machines resolve it through Go's default `GOTOOLCHAIN=auto`.
