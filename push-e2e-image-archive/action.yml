@@ -11,17 +11,14 @@ inputs:
     description: Path to the image list, one reference per line
     required: true
   expected-repository:
-    description: Repository name required in from.<repo> for a pull_request run. Empty for a comment rebuild.
-    required: false
-    default: ""
+    description: Repository name required in from.<repo>. A comment run passes the same repository as a pull request run.
+    required: true
   expected-pr-number:
-    description: Pull request number required in the tag for a pull_request run. Empty for a comment rebuild.
-    required: false
-    default: ""
+    description: Pull request number required in the tag. A comment run passes the number saved by the build.
+    required: true
   expected-sha:
-    description: Pull request head SHA. The tag must use its first 7 characters. Empty for a comment rebuild.
-    required: false
-    default: ""
+    description: Pull request head SHA. The tag must use its first 7 characters. A comment run passes the commit saved by the build.
+    required: true
 runs:
   using: "composite"
   steps:
@@ -41,29 +38,25 @@ runs:
       EXPECTED_SHA: ${{ inputs.expected-sha }}
     run: |
       set -e
-      # images.txt is written by the pull request build. Do not log in until
-      # every name is an e2e test tag:
+      # images.txt is written by the build. Do not log in until every name is
+      # this run's tag:
       #   quay.io/codeready-toolchain-test/<name>:from.<repo>.PR<number>.<sha>
       #
-      # When the workflow sends a repository, pull request number, and commit,
-      # the tag must be that run's tag. A pull request sends them from GitHub's
-      # event. A /test e2e comment sends the commit the build saved, because
-      # the comment event itself points at master.
+      # A pull request sends the repository, number, and commit from the event.
+      # A /retest, /test all, or /test e2e comment sends the commit the build
+      # saved, because the comment event itself points at master.
       images_file="${{ inputs.images-file }}"
       if [[ ! -s "${images_file}" ]]; then
         echo "e2e image list is missing or empty" >&2
         exit 1
       fi
-      pattern='^quay\.io/codeready-toolchain-test/[a-z0-9]+([._-][a-z0-9]+)*:from\.[a-z0-9]+([._-][a-z0-9]+)*\.PR[0-9]+\.[0-9a-f]{7}$'
-      if [[ -n "${EXPECTED_REPOSITORY}${EXPECTED_PR_NUMBER}${EXPECTED_SHA}" ]]; then
-        if [[ ! "${EXPECTED_REPOSITORY}" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]] \
-          || [[ ! "${EXPECTED_PR_NUMBER}" =~ ^[0-9]+$ ]] \
-          || [[ ! "${EXPECTED_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
-          echo "refusing to push: the pull request identity from the workflow event is not usable" >&2
-          exit 1
-        fi
-        pattern="^quay\\.io/codeready-toolchain-test/[a-z0-9]+([._-][a-z0-9]+)*:from\\.${EXPECTED_REPOSITORY}\\.PR${EXPECTED_PR_NUMBER}\\.${EXPECTED_SHA:0:7}$"
+      if [[ ! "${EXPECTED_REPOSITORY}" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]] \
+        || [[ ! "${EXPECTED_PR_NUMBER}" =~ ^[0-9]+$ ]] \
+        || [[ ! "${EXPECTED_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+        echo "refusing to push: the pull request identity from the workflow event is not usable" >&2
+        exit 1
       fi
+      pattern="^quay\\.io/codeready-toolchain-test/[a-z0-9]+([._-][a-z0-9]+)*:from\\.${EXPECTED_REPOSITORY}\\.PR${EXPECTED_PR_NUMBER}\\.${EXPECTED_SHA:0:7}$"
       while IFS= read -r image || [[ -n "${image}" ]]; do
         [[ -z "${image}" ]] && continue
         if [[ ! "${image}" =~ $pattern ]]; then
