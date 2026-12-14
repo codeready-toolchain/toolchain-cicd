@@ -30,7 +30,8 @@ func fromImageRe(image string) *regexp.Regexp {
 
 // additionalImagesRe returns a regex matching `FROM` lines referencing one of the
 // given additional builder images (image references without their tag, eg:
-// `registry.corp:5000/golang`), or nil when none is given.
+// `registry.corp:5000/golang`), or nil when none is given. ScanAndUpdate compiles
+// it once per scan, like the package-level regexes, not once per scanned file.
 func additionalImagesRe(images []string) *regexp.Regexp {
 	var quoted []string
 	for _, image := range images {
@@ -50,13 +51,14 @@ func additionalImagesRe(images []string) *regexp.Regexp {
 //     preserving the image reference, the tag suffix (eg: `-alpine`) and the rest of the
 //     line (eg: ` AS builder`). Only the official image is rewritten: by its Docker Hub
 //     short name (`golang:`) or under the `library` namespace of any registry hosting it
-//     (eg: `mirror.gcr.io/library/golang:`), plus the references listed in
-//     `additionalImages`. Third-party images that only share the name are left untouched.
+//     (eg: `mirror.gcr.io/library/golang:`), plus the references listed in the
+//     `additional-images` input, given as a regex compiled once per scan. Third-party
+//     images that only share the name are left untouched.
 //   - `ARG`/`ENV` variables carrying the Go version are rewritten as well
 //
 // References older than the target version are rewritten; references already at the
 // target or at a newer version are left untouched (never-downgrade guard).
-func updateDockerfile(path, rel, to string, additionalImages []string) (*FileChange, error) {
+func updateDockerfile(path, rel, to string, additionalRe *regexp.Regexp) (*FileChange, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -71,8 +73,8 @@ func updateDockerfile(path, rel, to string, additionalImages []string) (*FileCha
 	updated := old
 
 	updated = rewriteFromImages(updated, fromGolangRe, to, target)
-	if re := additionalImagesRe(additionalImages); re != nil {
-		updated = rewriteFromImages(updated, re, to, target)
+	if additionalRe != nil {
+		updated = rewriteFromImages(updated, additionalRe, to, target)
 	}
 
 	updated = goVersionArgRe.ReplaceAllStringFunc(updated, func(match string) string {

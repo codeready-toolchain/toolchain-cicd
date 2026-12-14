@@ -27,6 +27,8 @@ type Result struct {
 func ScanAndUpdate(root, to string, paths, excludes, additionalImages []string) (*Result, error) {
 	result := &Result{}
 	seen := make(map[string]bool)
+	// compiled once for the whole scan, like the other builder image regexes
+	additionalRe := additionalImagesRe(additionalImages)
 
 	for _, p := range paths {
 		scanRoot := filepath.Join(root, p)
@@ -76,7 +78,7 @@ func ScanAndUpdate(root, to string, paths, excludes, additionalImages []string) 
 				}
 
 			case isDockerfile(name):
-				change, err := updateDockerfile(path, rel, to, additionalImages)
+				change, err := updateDockerfile(path, rel, to, additionalRe)
 				if err != nil {
 					return err
 				}
