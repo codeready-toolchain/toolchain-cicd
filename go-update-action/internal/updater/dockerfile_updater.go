@@ -3,6 +3,7 @@ package updater
 import (
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/codeready-toolchain/toolchain-cicd/go-update-action/internal/goversion"
@@ -129,10 +130,16 @@ func updateDockerfile(path, rel, to string, additionalRe, additionalDigestRe *re
 }
 
 // appendDigestPinned pairs the references skipped by one rewrite pass with the file
-// they were found in.
+// they were found in, skipping (path, reference) pairs already reported: when an
+// `additional-images` entry overlaps the official image pattern, both passes would
+// otherwise report the same reference twice.
 func appendDigestPinned(pinned []DigestPinnedRef, rel string, skipped []string) []DigestPinnedRef {
 	for _, ref := range skipped {
-		pinned = append(pinned, DigestPinnedRef{Path: rel, Reference: ref})
+		pair := DigestPinnedRef{Path: rel, Reference: ref}
+		if slices.Contains(pinned, pair) {
+			continue
+		}
+		pinned = append(pinned, pair)
 	}
 	return pinned
 }

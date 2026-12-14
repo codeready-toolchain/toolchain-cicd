@@ -471,6 +471,21 @@ RUN go build .
 		assert.Equal(t, "registry.corp:5000/golang@sha256:abc123", result.DigestPinned[0].Reference)
 	})
 
+	t.Run("additional image overlapping the official pattern is not reported twice", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, "Dockerfile", `FROM golang:1.26.1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef AS builder
+FROM golang@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+RUN go build .
+`)
+
+		result, err := updater.ScanAndUpdate(root, "1.26.9", []string{"."}, nil, []string{"golang"})
+		require.NoError(t, err)
+		assert.Empty(t, result.Changes)
+		require.Len(t, result.DigestPinned, 2)
+		assert.Equal(t, "golang:1.26.1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", result.DigestPinned[0].Reference)
+		assert.Equal(t, "golang@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", result.DigestPinned[1].Reference)
+	})
+
 	t.Run("not reported when the tag is already at or above the target", func(t *testing.T) {
 		root := t.TempDir()
 		writeFile(t, root, "Dockerfile", `FROM golang:1.27.1@sha256:abc123
