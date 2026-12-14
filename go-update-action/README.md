@@ -29,13 +29,13 @@ Every Go version reference in the repository is pinned to the exact new Go relea
 | `toolchain` directive | `toolchain go1.26.8` → *removed* |
 | `FROM golang:…` | `FROM mirror.gcr.io/library/golang:1.26.8-alpine AS builder` → `FROM mirror.gcr.io/library/golang:1.27.6-alpine AS builder` |
 | `ARG`/`ENV` version variable | `ARG GO_VERSION=1.26.8` → `ARG GO_VERSION=1.27.6` |
-| Workflow `go-version:` | `go-version: '1.26.8'` → `go-version: '1.27.6'` |
+| Workflow `go-version:` | `go-version: '1.26'` → `go-version: '1.27.6'` |
 
 In other words:
 - the current version is read from the `toolchain` directive of the `go-version-file` if present, from the `go` directive otherwise (a language version such as `go 1.26` is read as `1.26.0`, and trailing comments and toolchain name suffixes such as `go1.26.8.linux-amd64` are tolerated on both directives)
 - the `go` directive of every `go.mod` and `go.work` file is set to the new release, unless it already requires a newer version; the guard reads the `go` directive itself, so a `toolchain` directive never masks an outdated `go` directive, and trailing comments are preserved
 - every `toolchain` directive (including `toolchain default`) is removed on sight: the `go` directive is the single source of truth for the Go version
-- image references and hardcoded `go-version` values follow the same rule, preserving registries and tag suffixes; only the official `golang` image is rewritten — by its short name or under the `library/golang` path of any mirror — plus the images listed in the `additional-images` input
+- image references and hardcoded `go-version` values follow the same rule, preserving registries and tag suffixes; two-component values such as `go-version: '1.26'` are pinned to the exact release as well, so the suggestion PR reaches these workflows too; only the official `golang` image is rewritten — by its short name or under the `library/golang` path of any mirror — plus the images listed in the `additional-images` input
 - nothing is ever downgraded: references already at or above the target version are left untouched
 
 CI resolves the exact toolchain through `go-version-file: 'go.mod'` (the action suggests this migration in a dedicated PR, since `actions/setup-go` sets `GOTOOLCHAIN=local`), and development machines resolve it through Go's default `GOTOOLCHAIN=auto`.

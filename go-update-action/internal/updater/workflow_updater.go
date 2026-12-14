@@ -7,8 +7,11 @@ import (
 	"github.com/codeready-toolchain/toolchain-cicd/go-update-action/internal/goversion"
 )
 
+// goVersionKeyRe matches hardcoded `go-version:` lines in workflow files, with an
+// optionally quoted version — two components (eg: `1.26`) or three (eg: `1.26.1`);
+// the never-downgrade guard reads two components as `X.Y.0`
 var goVersionKeyRe = regexp.MustCompile(
-	`(?m)^(\s*)(go-version:\s*)(['"]?)(\d+\.\d+\.\d+)(['"]?)(\s*)$`)
+	`(?m)^(\s*)(go-version:\s*)(['"]?)(\d+\.\d+(?:\.\d+)?)(['"]?)(\s*)$`)
 
 func updateWorkflow(path, rel, to string) (*FileChange, *SuggestionChange, error) {
 	content, err := os.ReadFile(path)
@@ -67,6 +70,6 @@ func updateWorkflow(path, rel, to string) (*FileChange, *SuggestionChange, error
 }
 
 func isVersionString(s string) bool {
-	matched, _ := regexp.MatchString(`^\d+\.\d+\.\d+$`, s)
+	matched, _ := regexp.MatchString(`^\d+\.\d+(?:\.\d+)?$`, s)
 	return matched
 }

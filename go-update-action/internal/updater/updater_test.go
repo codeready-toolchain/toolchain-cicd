@@ -485,6 +485,25 @@ jobs:
 	assert.Contains(t, result.Changes[0].NewContent, "go-version: 1.26.2")
 }
 
+func TestWorkflowTwoComponentVersionPinned(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, ".github/workflows/ci.yml", `name: CI
+on: push
+jobs:
+  test:
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+`)
+
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, result.Changes, 1)
+
+	assert.Contains(t, result.Changes[0].NewContent, "go-version: '1.26.2'")
+}
+
 func TestWorkflowSuggestion(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, ".github/workflows/ci.yml", `name: CI
@@ -504,6 +523,26 @@ jobs:
 	require.Len(t, result.Suggestions, 1)
 
 	assert.Equal(t, filepath.Join(".github", "workflows", "ci.yml"), result.Suggestions[0].Path)
+	assert.Contains(t, result.Suggestions[0].NewContent, "go-version-file: 'go.mod'")
+	assert.NotContains(t, result.Suggestions[0].NewContent, "go-version:")
+}
+
+func TestWorkflowTwoComponentVersionSuggestion(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, ".github/workflows/ci.yml", `name: CI
+on: push
+jobs:
+  test:
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+`)
+
+	result, err := updater.ScanAndUpdate(root, "1.26.2", []string{"."}, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, result.Suggestions, 1)
+
 	assert.Contains(t, result.Suggestions[0].NewContent, "go-version-file: 'go.mod'")
 	assert.NotContains(t, result.Suggestions[0].NewContent, "go-version:")
 }
