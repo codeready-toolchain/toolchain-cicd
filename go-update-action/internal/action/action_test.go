@@ -117,6 +117,16 @@ func TestReadCurrentVersion(t *testing.T) {
 		assert.Equal(t, goversion.Version{Major: 1, Minor: 26, Patch: 8}, v)
 	})
 
+	t.Run("toolchain directive with name suffix takes precedence over go directive", func(t *testing.T) {
+		dir := t.TempDir()
+		gomod := filepath.Join(dir, "go.mod")
+		require.NoError(t, os.WriteFile(gomod, []byte("module example\n\ngo 1.26.5\n\ntoolchain go1.26.8.linux-amd64\n"), 0o644)) //nolint:gosec
+
+		v, err := ReadCurrentVersion(gomod)
+		require.NoError(t, err)
+		assert.Equal(t, goversion.Version{Major: 1, Minor: 26, Patch: 8}, v)
+	})
+
 	t.Run("no go directive", func(t *testing.T) {
 		dir := t.TempDir()
 		gomod := filepath.Join(dir, "go.mod")
@@ -420,7 +430,7 @@ func TestFormatPRBody(t *testing.T) {
 			{Path: "go.mod"},
 			{Path: "Dockerfile"},
 		}
-		body := FormatPRBody(current, target, changes, "")
+		body := FormatPRBody(current, target, changes, nil, "")
 		assert.Contains(t, body, "1.26.0 → 1.26.1")
 		assert.Contains(t, body, "release#go1.26")
 		assert.Contains(t, body, "- `go.mod`")
@@ -432,9 +442,22 @@ func TestFormatPRBody(t *testing.T) {
 		changes := []updater.FileChange{
 			{Path: "go.mod"},
 		}
-		body := FormatPRBody(current, target, changes, "some warning")
+		body := FormatPRBody(current, target, changes, nil, "some warning")
 		assert.Contains(t, body, "### Warnings")
 		assert.Contains(t, body, "some warning")
+	})
+
+	t.Run("with digest-pinned references", func(t *testing.T) {
+		changes := []updater.FileChange{
+			{Path: "go.mod"},
+		}
+		pinned := []updater.DigestPinnedRef{
+			{Path: "Dockerfile", Reference: "golang:1.26.8@sha256:abc123"},
+		}
+		body := FormatPRBody(current, target, changes, pinned, "")
+		assert.Contains(t, body, "### Digest-pinned references left untouched")
+		assert.Contains(t, body, "- `Dockerfile`: `golang:1.26.8@sha256:abc123`")
+		assert.NotContains(t, body, "### Warnings")
 	})
 }
 
@@ -511,38 +534,6 @@ func TestParseNewlineSeparated(t *testing.T) {
 	t.Run("empty input", func(t *testing.T) {
 		assert.Equal(t, []string{}, ParseNewlineSeparated(""))
 	})
-}
-
-func TestHasGoModChange(t *testing.T) {
-	for name, tc := range map[string]struct {
-		paths    []string
-		expected bool
-	}{
-		"no changes": {
-			paths:    nil,
-			expected: false,
-		},
-		"root go.mod": {
-			paths:    []string{"Dockerfile", "go.mod"},
-			expected: true,
-		},
-		"nested go.mod": {
-			paths:    []string{"tools/go.mod"},
-			expected: true,
-		},
-		"no go.mod": {
-			paths:    []string{"Dockerfile", ".github/workflows/ci.yml", "go.mod.bak"},
-			expected: false,
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			var changes []updater.FileChange
-			for _, p := range tc.paths {
-				changes = append(changes, updater.FileChange{Path: p})
-			}
-			assert.Equal(t, tc.expected, HasGoModChange(changes))
-		})
-	}
 }
 
 // Run tests

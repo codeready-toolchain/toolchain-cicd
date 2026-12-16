@@ -19,14 +19,27 @@ type SuggestionChange struct {
 	NewContent string
 }
 
-type Result struct {
-	Changes     []FileChange
-	Suggestions []SuggestionChange
+// DigestPinnedRef is a builder image reference pinned by digest — tagged (eg:
+// `golang:1.26.8@sha256:…`) or tagless (eg: `golang@sha256:…`) — that the updater
+// left untouched: the digest, not the tag, decides what is pulled, so rewriting
+// the tag would falsely record the new Go release as adopted, and a tagless
+// reference carries no version to pin at all. The digest must be updated manually.
+type DigestPinnedRef struct {
+	Path      string // relative to the repo root
+	Reference string // the image reference as written, including the digest pin (any `AS` stage alias excluded)
 }
 
-func ScanAndUpdate(root string, from, to string, paths []string, excludes []string) (*Result, error) {
+type Result struct {
+	Changes      []FileChange
+	Suggestions  []SuggestionChange
+	DigestPinned []DigestPinnedRef
+}
+
+func ScanAndUpdate(root, to string, paths, excludes, additionalImages []string) (*Result, error) {
 	result := &Result{}
 	seen := make(map[string]bool)
+	// compiled once for the whole scan, like the other builder image regexes
+	additionalRe, additionalDigestRe := additionalImagesRe(additionalImages)
 
 	for _, p := range paths {
 		scanRoot := filepath.Join(root, p)
@@ -65,8 +78,8 @@ func ScanAndUpdate(root string, from, to string, paths []string, excludes []stri
 			name := d.Name()
 
 			switch {
-			case name == "go.mod":
-				change, err := updateGoMod(path, rel, from, to)
+			case name == "go.mod" || name == "go.work":
+				change, err := updateGoMod(path, rel, to)
 				if err != nil {
 					return err
 				}
@@ -76,7 +89,7 @@ func ScanAndUpdate(root string, from, to string, paths []string, excludes []stri
 				}
 
 			case isDockerfile(name):
-				change, err := updateDockerfile(path, rel, from, to)
+				change, pinned, err := updateDockerfile(path, rel, to, additionalRe, additionalDigestRe)
 				if err != nil {
 					return err
 				}
@@ -84,9 +97,14 @@ func ScanAndUpdate(root string, from, to string, paths []string, excludes []stri
 					seen[rel] = true
 					result.Changes = append(result.Changes, *change)
 				}
+				// reported even when nothing else in the file needs updating
+				if len(pinned) > 0 {
+					seen[rel] = true
+					result.DigestPinned = append(result.DigestPinned, pinned...)
+				}
 
 			case isWorkflowFile(rel):
-				change, suggestion, err := updateWorkflow(path, rel, from, to)
+				change, suggestion, err := updateWorkflow(path, rel, to)
 				if err != nil {
 					return err
 				}
